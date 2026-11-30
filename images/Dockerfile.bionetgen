@@ -25,7 +25,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends curl perl \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl -fsSL -o /tmp/bng.tgz \
+# --retry: GitHub's release downloads fail now and then (an expired link).
+RUN curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/bng.tgz \
         "https://github.com/RuleWorld/bionetgen/releases/download/BioNetGen-${BNG_VERSION}/BioNetGen-${BNG_VERSION}-linux.tar.gz" \
     && echo "${BNG_SHA256}  /tmp/bng.tgz" | sha256sum -c - \
     && tar -xzf /tmp/bng.tgz -C /opt \

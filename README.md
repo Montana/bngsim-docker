@@ -45,9 +45,9 @@ The image runs as an ordinary user, `bngsim` (uid 1000), not as root. On Linux, 
 | Tag | |
 |---|---|
 | `latest`, `jupyter` | the newest bngsim release; the second with JupyterLab and matplotlib |
-| `0.17`, `0.17-jupyter` | the newest release in the 0.17 series (patch releases arrive; 0.18 does not) |
-| `0.17.2`, `0.17.2-jupyter` | one release, for good: pin this for a course or a paper |
-| `0.17.2-amd64`, `0.17.2-jupyter-arm64`, ... | one architecture |
+| `0.18`, `0.18-jupyter` | the newest release in the 0.18 series (patch releases arrive; 0.19 does not) |
+| `0.18.0`, `0.18.0-jupyter` | one release, for good: pin this for a course or a paper |
+| `0.18.0-amd64`, `0.18.0-jupyter-arm64`, ... | one architecture |
 
 A new bngsim release on PyPI is published within a day (the publish job checks daily), and every image is rebuilt weekly from a freshly pulled base, for Debian's security fixes.
 
@@ -120,7 +120,7 @@ It opens on `examples/tour.ipynb`: a rule-based ligand-receptor model in BNGL, s
 docker run --rm -p 8888:8888 -v "$PWD":/work montanamendy/bngsim:jupyter
 ```
 
-then open the `http://127.0.0.1:8888/lab?token=...` address it prints; work saved in `/work` is in the folder the command was run from. To give a whole class the identical version for a course, name it: `montanamendy/bngsim:0.17.2-jupyter`. The same images are on `montanamendy/bngsim-linux` too, as `jupyter` and `run`.
+then open the `http://127.0.0.1:8888/lab?token=...` address it prints; work saved in `/work` is in the folder the command was run from. To give a whole class the identical version for a course, name it: `montanamendy/bngsim:0.18.0-jupyter`. The same images are on `montanamendy/bngsim-linux` too, as `jupyter` and `run`.
 
 **Without Jupyter**, one command runs the examples and prints the results with their exact answers:
 
