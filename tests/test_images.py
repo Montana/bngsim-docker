@@ -361,3 +361,21 @@ def test_the_run_images_carry_bng2_bngsim_vs_bng2_and_the_agent_guide():
 def test_local_tool_caches_are_kept_out_of_the_images():
     ignore = (ROOT / "images" / ".dockerignore").read_text(encoding="utf-8").split()
     assert {"**/.ruff_cache", "**/__pycache__"} <= set(ignore)
+
+
+def test_bngsim_vs_bng2_reports_a_bng2_failure_whatever_bytes_it_prints(tmp_path):
+    """On a native arm64 runner, BNG2.pl's attempt at the x86-64 run_network
+    prints bytes that are not UTF-8: read strictly, they crashed the command
+    (exit 1) before it could say to use linux/amd64."""
+    bng = tmp_path / "bng"
+    bng.mkdir()
+    (bng / "BNG2.pl").write_text(
+        'binmode STDOUT; print "full command: run_network\\n\\xc2\\x00\\xff ELF\\n"; exit 1;\n'
+    )
+    model = tmp_path / "m.bngl"
+    model.write_text("begin model\nend model\n")
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "bngsim-vs-bng2"), str(model)],
+                       capture_output=True, text=True, errors="replace", timeout=120,
+                       env={**os.environ, "BNGPATH": str(bng)})
+    assert r.returncode == 2, r.stdout + r.stderr
+    assert "BNG2.pl failed on m.bngl" in r.stderr and "Traceback" not in r.stderr

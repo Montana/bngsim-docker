@@ -63,8 +63,15 @@ def main() -> int:
     shutil.copy(a.model, theirs / a.model.name)
     shutil.copy(a.model, ours / a.model.name)
 
+    # Read as text whatever bytes it prints: on a native arm64 host, its attempt
+    # at the x86-64 run_network prints some that are not UTF-8.
     done = subprocess.run(
-        ["perl", str(bng2), a.model.name], cwd=theirs, capture_output=True, text=True
+        ["perl", str(bng2), a.model.name],
+        cwd=theirs,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     if done.returncode != 0:
         tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-6:])
