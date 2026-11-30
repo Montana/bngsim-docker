@@ -194,7 +194,7 @@ def _scripts():
     """The stamp lines of the scripts the images carry, as built from this repository."""
     import hashlib
     return "".join(f"{hashlib.sha256((bd.SCRIPTS / n).read_bytes()).hexdigest()}  {n}\n"
-                   for n in (*bd.IN_IMAGE_SCRIPTS, bd.ANTIMONY_SCRIPT))
+                   for n in (*bd.IN_IMAGE_SCRIPTS, bd.ANTIMONY_SCRIPT, *bd.RUN_IMAGE_SCRIPTS))
 
 
 def _stale(monkeypatch, kind, stdout):
@@ -610,7 +610,8 @@ def test_every_image_but_bionetgen_s_is_given_the_scripts():
 
 
 def test_a_change_to_build_antimony_makes_the_debian_and_bngsim_images_stale(monkeypatch):
-    old = _scripts().replace(_scripts().splitlines()[-1].split("  ")[0], "0" * 64, 1)
+    line = next(x for x in _scripts().splitlines() if x.endswith("  build-antimony.sh"))
+    old = _scripts().replace(line.split("  ")[0], "0" * 64, 1)
     warnings, _ = _stale(monkeypatch, "debian", f"{_digest('Dockerfile')}  Dockerfile\n" + old)
     assert len(warnings) == 1 and "older scripts/build-antimony.sh" in warnings[0]
     warnings, _ = _stale(monkeypatch, "bngsim", f"{_digest('Dockerfile.bngsim')}  Dockerfile.bngsim\n" + old)
@@ -625,3 +626,13 @@ def test_attest_records_an_sbom_and_provenance_on_every_build():
             assert "--sbom=true" in cmd and "--provenance=mode=max" in cmd, (kind, cmd)
     (plain,) = bd.build_commands("amd64", "bngsim")
     assert "--sbom=true" not in plain
+
+
+def test_a_change_to_a_run_image_script_makes_the_bngsim_images_stale(monkeypatch):
+    """bng2 and bngsim-vs-bng2 are in the bngsim and jupyter images."""
+    for name in bd.RUN_IMAGE_SCRIPTS:
+        line = next(x for x in _scripts().splitlines() if x.endswith(f"  {name}"))
+        old = _scripts().replace(line.split("  ")[0], "0" * 64, 1)
+        for kind in ("bngsim", "bngsim-jupyter"):
+            warnings, _ = _stale(monkeypatch, kind, f"{_digest('Dockerfile.bngsim')}  Dockerfile.bngsim\n" + old)
+            assert len(warnings) == 1 and f"older scripts/{name}" in warnings[0], (kind, warnings)

@@ -1,0 +1,23 @@
+begin model
+begin parameters
+  k1 1
+  k2 1
+end parameters
+begin seed species
+  A() 100
+  B() 0
+end seed species
+begin observables
+  Molecules Atot A()
+  Molecules Btot B()
+end observables
+begin reaction rules
+  A() <-> B() k1, k2
+end reaction rules
+end model
+begin actions
+generate_network({overwrite=>1})
+simulate({method=>"ode",t_end=>2,n_steps=>4,suffix=>"first"})
+setParameter("k2",3)
+simulate({method=>"ode",t_end=>2,n_steps=>4})
+end actions

@@ -1,0 +1,5 @@
+# Kept out of the images: what local tools leave beside the examples.
+**/.ruff_cache
+**/.pytest_cache
+**/__pycache__
+**/.ipynb_checkpoints

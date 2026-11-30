@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Run a .bngl file's actions through BNG2.pl and through bngsim, and compare.
+
+    bngsim-vs-bng2 model.bngl [--rtol 1e-6] [--json]
+
+BNG2.pl runs the file as BioNetGen does (its run_network integrates the ODEs);
+bngsim runs the same actions with bngsim.run_bngl. Each ODE run is compared on
+every observable at every output time BNG2.pl wrote, by the run's .gdat file
+(MODEL_SUFFIX.gdat for a simulate with a suffix, MODEL.gdat for the last one
+without). Stochastic and network-free runs, and scans, are listed and not
+compared: their numbers differ by design.
+
+A value agrees where |bngsim - BNG2.pl| <= rtol * max(|BNG2.pl|, floor), the
+floor being 1e-9 of that observable's largest value, so that a value near zero
+is judged on the observable's own scale.
+
+Exit status: 0 where every compared value agrees, 1 where one does not, 2 where
+a run could not be made (BNG2.pl's simulate needs the x86-64 run_network that
+BioNetGen ships: on arm64, run the linux/amd64 image).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+import warnings
+from pathlib import Path
+
+
+def read_gdat(path: Path) -> tuple[list[str], list[list[float]]]:
+    """The column names (time first) and the rows of a .gdat file."""
+    lines = path.read_text(encoding="utf-8").splitlines()
+    names = lines[0].lstrip("#").split()
+    rows = [[float(x) for x in line.split()] for line in lines[1:] if line.strip()]
+    return names, rows
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        prog="bngsim-vs-bng2", description=__doc__.split("\n\n")[0]
+    )
+    parser.add_argument("model", type=Path)
+    parser.add_argument(
+        "--rtol", type=float, default=1e-6, help="relative tolerance (default 1e-6)"
+    )
+    parser.add_argument("--json", action="store_true", help="print one JSON object")
+    a = parser.parse_args()
+    if not a.model.is_file():
+        print(f"bngsim-vs-bng2: no file {a.model}", file=sys.stderr)
+        return 2
+
+    bng2 = Path(os.environ.get("BNGPATH", "")) / "BNG2.pl"
+    work = Path(tempfile.mkdtemp(prefix="bngsim-vs-bng2-"))
+    theirs, ours = work / "bng2", work / "bngsim"
+    theirs.mkdir()
+    ours.mkdir()
+    shutil.copy(a.model, theirs / a.model.name)
+    shutil.copy(a.model, ours / a.model.name)
+
+    done = subprocess.run(
+        ["perl", str(bng2), a.model.name], cwd=theirs, capture_output=True, text=True
+    )
+    if done.returncode != 0:
+        tail = "\n".join((done.stdout + done.stderr).strip().splitlines()[-6:])
+        why = ""
+        if (
+            platform.machine() in ("aarch64", "arm64")
+            and "run_network" in done.stdout + done.stderr
+        ):
+            why = (
+                "\nBNG2.pl's simulate runs BioNetGen's run_network, which is x86-64 only. Run the "
+                "linux/amd64 image: docker run --rm --platform linux/amd64 ... montanamendy/bngsim ..."
+            )
+        print(
+            f"bngsim-vs-bng2: BNG2.pl failed on {a.model.name}:\n{tail}{why}",
+            file=sys.stderr,
+        )
+        return 2
+
+    import bngsim
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        cwd = os.getcwd()
+        os.chdir(ours)
+        try:
+            runs = list(bngsim.run_bngl(a.model.name, bng2_pl=bng2))
+        except Exception as exc:  # noqa: BLE001 — reported, as BNG2.pl's failure is
+            print(
+                f"bngsim-vs-bng2: bngsim failed on {a.model.name}: {exc}",
+                file=sys.stderr,
+            )
+            return 2
+        finally:
+            os.chdir(cwd)
+
+    stem = a.model.stem
+    # A simulate without a suffix overwrites MODEL.gdat: only the last one is there to compare.
+    last_plain = max(
+        (i for i, r in enumerate(runs) if not r.experiment.label), default=None
+    )
+    report: list[dict] = []
+    failed = False
+    for i, run in enumerate(runs):
+        e = run.experiment
+        label = e.label or ""
+        name = f"run {i + 1}" + (f" ({label})" if label else "")
+        entry: dict = {"run": name, "kind": e.kind, "method": e.method}
+        if e.kind != "simulate" or (e.method or "ode") != "ode" or run.result is None:
+            entry["compared"] = "no: not an ODE simulate"
+            report.append(entry)
+            continue
+        if not label and i != last_plain:
+            entry["compared"] = (
+                "no: a later simulate without a suffix overwrote its .gdat"
+            )
+            report.append(entry)
+            continue
+        gdat = theirs / (f"{stem}_{label}.gdat" if label else f"{stem}.gdat")
+        if not gdat.is_file():
+            entry["compared"] = f"no: BNG2.pl wrote no {gdat.name}"
+            report.append(entry)
+            continue
+        names, rows = read_gdat(gdat)
+        result = run.result
+        if len(rows) != len(result.time):
+            entry["compared"] = (
+                f"no: {len(rows)} rows in {gdat.name}, {len(result.time)} in bngsim's run"
+            )
+            report.append(entry)
+            continue
+        observables = []
+        for j, obs in enumerate(names[1:], start=1):
+            if obs not in result.observable_names:
+                continue
+            theirs_col = [row[j] for row in rows]
+            ours_col = [float(x) for x in result.observables[obs]]
+            floor = 1e-9 * max(max(abs(x) for x in theirs_col), 1e-300)
+            worst = max(
+                abs(o - t) / max(abs(t), floor) for o, t in zip(ours_col, theirs_col)
+            )
+            ok = worst <= a.rtol
+            failed |= not ok
+            observables.append(
+                {
+                    "observable": obs,
+                    "bng2": theirs_col[-1],
+                    "bngsim": ours_col[-1],
+                    "max_rel_diff": worst,
+                    "agree": ok,
+                }
+            )
+        entry.update(compared=gdat.name, observables=observables)
+        report.append(entry)
+
+    if a.json:
+        print(
+            json.dumps(
+                {
+                    "model": str(a.model),
+                    "rtol": a.rtol,
+                    "bngsim": bngsim.__version__,
+                    "runs": report,
+                    "agree": not failed,
+                }
+            )
+        )
+    else:
+        print(
+            f"{a.model.name}: BNG2.pl against bngsim {bngsim.__version__}, rtol {a.rtol:g}"
+        )
+        for entry in report:
+            if "observables" not in entry:
+                print(f"  {entry['run']}: {entry['compared']}")
+                continue
+            print(f"  {entry['run']}, {entry['compared']}:")
+            for o in entry["observables"]:
+                mark = "agree" if o["agree"] else "DIFFER"
+                print(
+                    f"    {o['observable']:<16} BNG2.pl {o['bng2']:<14.8g} bngsim {o['bngsim']:<14.8g} "
+                    f"max rel diff {o['max_rel_diff']:.2e}  {mark}"
+                )
+        print("all compared values agree" if not failed else "some values differ")
+    shutil.rmtree(work, ignore_errors=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

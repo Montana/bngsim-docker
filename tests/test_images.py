@@ -345,3 +345,19 @@ def test_the_release_is_picked_as_the_workflow_says(tmp_path):
     if "urlopen error" in r.stderr or "timed out" in r.stderr:
         pytest.skip("no network")
     assert r.returncode != 0 and "bngsim 9.9.9 is not on PyPI" in r.stderr
+
+
+def test_the_run_images_carry_bng2_bngsim_vs_bng2_and_the_agent_guide():
+    assert "COPY --from=scripts --chmod=0755 bng2 bngsim-vs-bng2 /usr/local/bin/" in RUN_IMAGE
+    assert "python -m bngsim skill --out /examples/SKILL.md" in RUN_IMAGE
+    # Both before the image's own user takes over (the copies are root's, readable by all).
+    bngsim_stage = RUN_IMAGE.split("FROM bngsim AS jupyter")[0]
+    assert bngsim_stage.index("bngsim-vs-bng2 /usr/local/bin/") < bngsim_stage.index("USER bngsim")
+    tool = (ROOT / "scripts" / "bngsim-vs-bng2").read_text(encoding="utf-8")
+    assert tool.startswith("#!/usr/bin/env python3") and "linux/amd64" in tool
+    assert (ROOT / "scripts" / "bng2").read_text(encoding="utf-8").startswith("#!/bin/sh")
+
+
+def test_local_tool_caches_are_kept_out_of_the_images():
+    ignore = (ROOT / "images" / ".dockerignore").read_text(encoding="utf-8").split()
+    assert {"**/.ruff_cache", "**/__pycache__"} <= set(ignore)

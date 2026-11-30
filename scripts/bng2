@@ -1,0 +1,6 @@
+#!/bin/sh
+# BNG2.pl, BioNetGen 2.9.3, with BNGPATH set: bng2 model.bngl
+# Network generation runs on either architecture (BNG2.pl is Perl); a simulate
+# runs BioNetGen's run_network, which is x86-64 only: on arm64 use the
+# linux/amd64 image for that (docker run --platform linux/amd64 ...).
+exec perl "${BNGPATH:?BNGPATH is not set}/BNG2.pl" "$@"

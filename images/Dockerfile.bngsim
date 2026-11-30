@@ -16,7 +16,7 @@ ARG PYTHON_VERSION=3.12.16
 # ── wheels: bngsim and its extras, and BioNetGen ─────────────────────────────
 FROM python:${PYTHON_VERSION}-slim-bookworm AS wheels
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG BNGSIM_VERSION=0.17.2
+ARG BNGSIM_VERSION=0.18.0
 ARG ANTIMONY_VERSION=3.3.0
 ARG BNG_VERSION=2.9.3
 # sha256 of BioNetGen-2.9.3-linux.tar.gz, the RuleWorld/bionetgen release asset.
@@ -54,7 +54,7 @@ RUN mkdir -p /opt && tar -xzf /bng.tgz -C /opt && rm /bng.tgz
 # ── the image ────────────────────────────────────────────────────────────────
 FROM python:${PYTHON_VERSION}-slim-bookworm AS bngsim
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
-ARG BNGSIM_VERSION=0.17.2
+ARG BNGSIM_VERSION=0.18.0
 ARG BNG_VERSION=2.9.3
 ARG TARGETARCH
 
@@ -101,12 +101,28 @@ RUN mkdir -p /home/bngsim/.cache /work && chmod 1777 /home/bngsim /home/bngsim/.
 # /examples/tour.ipynb, and four lessons for a class in /examples/lessons)
 COPY examples /examples
 
+# bng2: BNG2.pl with BNGPATH set. bngsim-vs-bng2 model.bngl: the file's actions
+# through BNG2.pl and through bngsim.run_bngl, each ODE run compared on every
+# observable (exit 1 where they differ). BNG2.pl's simulate needs BioNetGen's
+# x86-64 run_network, so on arm64 both say to use the linux/amd64 image.
+# hadolint ignore=DL3022
+COPY --from=scripts --chmod=0755 bng2 bngsim-vs-bng2 /usr/local/bin/
+
+# The agent guide for this image's bngsim, as a SKILL.md: copy it to
+# ~/.claude/skills/bngsim/SKILL.md (or a project's .claude/skills/bngsim/).
+# A release before the guide (0.17 and earlier) builds without it.
+RUN if python -m bngsim skill --out /examples/SKILL.md 2>/dev/null; then \
+        grep -q "^name: bngsim" /examples/SKILL.md; \
+    else \
+        rm -f /examples/SKILL.md; echo "bngsim $(python -c 'import bngsim; print(bngsim.__version__)') has no agent guide"; \
+    fi
+
 # A copy of this file, which the CLI compares with the repository's to say when
 # the image is older than its Dockerfile. Last, so no other layer depends on
 # it.
 COPY Dockerfile.bngsim /etc/bngsim-docker/Dockerfile.bngsim
 # hadolint ignore=DL3022
-COPY --from=scripts build-antimony.sh /etc/bngsim-docker/build-antimony.sh
+COPY --from=scripts build-antimony.sh bng2 bngsim-vs-bng2 /etc/bngsim-docker/
 WORKDIR /work
 USER bngsim
 CMD ["python"]

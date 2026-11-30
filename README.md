@@ -60,6 +60,31 @@ docker buildx imagetools inspect montanamendy/bngsim:latest --format '{{json .Pr
 
 Each image is also scanned for known vulnerabilities ([Trivy](https://trivy.dev), high and critical with a fix available, [`scripts/scan-image.sh`](scripts/scan-image.sh)) before it is pushed; the report is in the summary of each [publish run](https://github.com/Montana/bngsim-docker/actions/workflows/publish.yml). It is a report, not a gate: the weekly rebuild is what takes the fixes in.
 
+### Against BioNetGen
+
+`bng2` is BNG2.pl 2.9.3 with `BNGPATH` set, and `bngsim-vs-bng2` runs a `.bngl` file's actions through both, BNG2.pl and `bngsim.run_bngl`, and compares every ODE run on every observable at every output time BNG2.pl wrote (exit 1 where a value differs beyond `--rtol`, default 1e-6; `--json` for one JSON object):
+
+```bash
+docker run --rm --platform linux/amd64 -v "$PWD":/work montanamendy/bngsim bngsim-vs-bng2 model.bngl
+```
+
+```
+model.bngl: BNG2.pl against bngsim 0.18.0, rtol 1e-06
+  run 1 (first), model_first.gdat:
+    Atot             BNG2.pl 50.915783      bngsim 50.915783      max rel diff 3.21e-08  agree
+    Btot             BNG2.pl 49.084217      bngsim 49.084217      max rel diff 4.21e-08  agree
+all compared values agree
+```
+
+One line that anyone can run, for an issue or a pull request that says bngsim and BioNetGen disagree. BNG2.pl generates networks on either architecture, but its `simulate` runs BioNetGen's `run_network`, which is x86-64 only: use `--platform linux/amd64` (emulated on Apple Silicon); on arm64 the command says so. Stochastic and network-free runs, and scans, are listed and not compared.
+
+**The agent guide.** `/examples/SKILL.md` is bngsim's guide for the image's own release, as a Claude Code skill:
+
+```bash
+mkdir -p ~/.claude/skills/bngsim
+docker run --rm montanamendy/bngsim:0.18.0 cat /examples/SKILL.md > ~/.claude/skills/bngsim/SKILL.md
+```
+
 ### In a notebook
 
 ```bash

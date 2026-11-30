@@ -25,10 +25,10 @@ jobs:
         with:
           python-version: "3.10"
       - run: python -m pip install pytest==8.3.5 ruff==0.14.0
-      - run: python -m ruff check .
+      - run: python -m ruff check . scripts/bngsim-vs-bng2
       - run: python -m pytest -q tests
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh scripts/bngsim-test scripts/bng2
       - name: hadolint
         run: |
           for f in images/Dockerfile images/Dockerfile.ubuntu images/Dockerfile.bionetgen images/Dockerfile.bngsim binder/Dockerfile; do

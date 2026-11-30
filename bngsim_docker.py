@@ -94,6 +94,7 @@ IMAGES = ROOT / "images"
 SCRIPTS = ROOT / "scripts"
 IN_IMAGE_SCRIPTS = ("bngsim-test", "container-test.sh")  # copied into the test images
 ANTIMONY_SCRIPT = "build-antimony.sh"  # builds antimony for arm64 (no Linux aarch64 wheel on PyPI)
+RUN_IMAGE_SCRIPTS = ("bng2", "bngsim-vs-bng2")  # copied into the bngsim and jupyter images
 KNOWN = ROOT / "known-failures.txt"
 EXCLUDE = (".venv", "build", ".git", "*.log", "__pycache__", ".pytest_cache", ".mutate-backup", "*.so")
 KINDS = ("debian", "ubuntu", "bionetgen", "bngsim", "bngsim-jupyter")
@@ -370,11 +371,11 @@ def stamp_names(kind: str) -> list[str]:
         return [DOCKERFILE[kind], *IN_IMAGE_SCRIPTS]
     if kind in TESTING:
         return [DOCKERFILE[kind], *IN_IMAGE_SCRIPTS, ANTIMONY_SCRIPT]
-    return [DOCKERFILE[kind], ANTIMONY_SCRIPT]
+    return [DOCKERFILE[kind], ANTIMONY_SCRIPT, *RUN_IMAGE_SCRIPTS]
 
 
 def stamp_source(name: str) -> Path:
-    return SCRIPTS / name if name in (*IN_IMAGE_SCRIPTS, ANTIMONY_SCRIPT) else IMAGES / name
+    return SCRIPTS / name if name in (*IN_IMAGE_SCRIPTS, ANTIMONY_SCRIPT, *RUN_IMAGE_SCRIPTS) else IMAGES / name
 
 
 def stale_image(image: str, arch: str, kind: str, *, dry: bool) -> list[str]:

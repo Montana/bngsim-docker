@@ -188,3 +188,36 @@ def test_each_lesson_runs_and_agrees_with_its_answers(lesson):
         assert want == got, (want, got)
     for want, got in laws:
         assert abs(float(got) - float(want)) <= 1e-3 * float(want), (want, got)
+
+
+def test_bng2_is_bionetgen_with_its_path_set():
+    r = run("bng2", "-v")
+    assert r.returncode == 0 and "BioNetGen version 2.9.3" in r.stdout, r.stdout + r.stderr
+
+
+def test_the_agent_guide_is_in_the_image_for_its_own_release():
+    """/examples/SKILL.md is what the image's own bngsim prints as its guide."""
+    r = run("bash", "-c", "python -m bngsim skill | cmp - /examples/SKILL.md && head -2 /examples/SKILL.md")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert r.stdout.splitlines()[1] == "name: bngsim", r.stdout
+
+
+def test_the_examples_carry_no_build_leftovers():
+    r = run("bash", "-c", "find /examples -name '.*_cache' -o -name __pycache__ | head -5")
+    assert r.returncode == 0 and r.stdout.strip() == "", r.stdout
+
+
+def test_bngsim_vs_bng2_compares_each_ode_run_or_says_why_it_cannot():
+    """amd64: both runs of two_runs.bngl agree with BNG2.pl's .gdat files, and a
+    tolerance no two integrators meet makes them differ (exit 1). arm64: BNG2.pl's
+    simulate has no run_network there, and the command says to use amd64 (exit 2)."""
+    r = run("bngsim-vs-bng2", "/check/two_runs.bngl")
+    if ARCH == "arm64":
+        assert r.returncode == 2 and "linux/amd64" in r.stderr, r.stdout + r.stderr
+        return
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "two_runs_first.gdat" in r.stdout and "two_runs.gdat" in r.stdout
+    assert "all compared values agree" in r.stdout
+    tight = run("bngsim-vs-bng2", "/check/two_runs.bngl", "--rtol", "1e-14", "--json")
+    assert tight.returncode == 1, tight.stdout + tight.stderr
+    assert json.loads(tight.stdout)["agree"] is False
