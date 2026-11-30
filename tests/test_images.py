@@ -188,10 +188,11 @@ def test_the_bngsim_image_pins_bngsim_python_and_bionetgen_as_the_others_do():
     # The same BioNetGen, checked against the same sha256, as the BioNetGen test image.
     assert _arg(RUN_IMAGE, "BNG_VERSION") == _arg(BNG, "BNG_VERSION")
     assert _arg(RUN_IMAGE, "BNG_SHA256") == _arg(BNG, "BNG_SHA256")
-    assert 'BNG_SHA256="${BNG_SHA256}" python - <<' in RUN_IMAGE
-    assert 'hashlib.sha256(data).hexdigest() == os.environ["BNG_SHA256"]' in RUN_IMAGE
+    assert 'python /tmp/fetch-bionetgen.py "${BNG_VERSION}" "${BNG_SHA256}" /bng.tgz' in RUN_IMAGE
+    fetch = (ROOT / "scripts" / "fetch-bionetgen.py").read_text(encoding="utf-8")
+    assert "hashlib.sha256(data).hexdigest() != sha256" in fetch
     # Retried: a GitHub release download fails now and then (an expired link).
-    assert "for n in range(1, 6):" in RUN_IMAGE and "--retry 5" in BNG
+    assert "for n in range(1, 6):" in fetch and "--retry 5" in BNG
     m = re.search(r"^ENV BNGPATH=(\S+)$", RUN_IMAGE, re.M)
     assert m and m.group(1).startswith("/opt/")
 

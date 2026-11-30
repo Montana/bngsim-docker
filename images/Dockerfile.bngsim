@@ -42,26 +42,11 @@ RUN --mount=type=bind,from=scripts,source=build-antimony.sh,target=/usr/local/bi
 RUN printf '%s\n' "bngsim[pandas,xarray,hdf5,antimony]==${BNGSIM_VERSION}" "antimony==${ANTIMONY_VERSION}" > /requirement.txt \
     && CMAKE_BUILD_PARALLEL_LEVEL=2 pip wheel --no-cache-dir --find-links /wheels --wheel-dir /wheels -r /requirement.txt
 
-# BioNetGen, checked against its sha256. BNG2.pl is Perl and runs on either
-# architecture; it is what turns a .bngl file into a network for bngsim. Tried
-# five times: GitHub's release downloads fail now and then (an expired link,
-# HTTP 618, stopped one build).
-RUN BNG_VERSION="${BNG_VERSION}" BNG_SHA256="${BNG_SHA256}" python - <<'EOF'
-import hashlib, os, time, urllib.request
-v = os.environ["BNG_VERSION"]
-url = f"https://github.com/RuleWorld/bionetgen/releases/download/BioNetGen-{v}/BioNetGen-{v}-linux.tar.gz"
-for n in range(1, 6):
-    try:
-        data = urllib.request.urlopen(url, timeout=300).read()
-        break
-    except OSError as e:
-        print(f"BioNetGen download failed (try {n} of 5): {e}", flush=True)
-        if n == 5:
-            raise
-        time.sleep(10 * n)
-assert hashlib.sha256(data).hexdigest() == os.environ["BNG_SHA256"], "BioNetGen sha256 does not match"
-open("/bng.tgz", "wb").write(data)
-EOF
+# BioNetGen, checked against its sha256 and tried five times
+# (scripts/fetch-bionetgen.py). BNG2.pl is Perl and runs on either
+# architecture; it is what turns a .bngl file into a network for bngsim.
+RUN --mount=type=bind,from=scripts,source=fetch-bionetgen.py,target=/tmp/fetch-bionetgen.py \
+    python /tmp/fetch-bionetgen.py "${BNG_VERSION}" "${BNG_SHA256}" /bng.tgz
 RUN mkdir -p /opt && tar -xzf /bng.tgz -C /opt && rm /bng.tgz
 
 # ── the image ────────────────────────────────────────────────────────────────
