@@ -379,3 +379,16 @@ def test_bngsim_vs_bng2_reports_a_bng2_failure_whatever_bytes_it_prints(tmp_path
                        env={**os.environ, "BNGPATH": str(bng)})
     assert r.returncode == 2, r.stdout + r.stderr
     assert "BNG2.pl failed on m.bngl" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_each_lesson_says_to_run_its_cells_in_order():
+    """A student who ran lesson 2's replicate cell first got NameError: 't'."""
+    for n in sorted(LESSONS.glob("*.ipynb")):
+        first = "".join(json.loads(n.read_text(encoding="utf-8"))["cells"][0]["source"])
+        assert "Run All Cells" in first and "NameError" in first, n.name
+
+
+def test_lesson_2_s_replicate_cell_needs_only_the_imports():
+    nb = json.loads((LESSONS / "2-ode-and-stochastic.ipynb").read_text(encoding="utf-8"))
+    (cell,) = ["".join(c["source"]) for c in nb["cells"] if "run_replicates" in "".join(c["source"])]
+    assert "X_ode" not in cell and "t = np.asarray(reps[0].time)" in cell
