@@ -7,7 +7,7 @@
 # What is tested:
 #   a tree mounted at /tree           (docker run -v ~/bngsim:/tree:ro ...)
 #   --pr N                            pull request N's head, from GitHub
-#   --ref REF                         a branch, tag or commit, from GitHub
+#   --ref REF                         a branch, tag or commit, from GitHub (a short commit id if it is on main)
 #   nothing                           bngsim's main, from GitHub
 # and, with --pr or --ref:
 #   --merge-main                      merged with main first, as CI tests a pull request;
@@ -72,9 +72,15 @@ if [ -n "$PR" ]; then
     fetch "+refs/pull/$PR/head:refs/bngsim-test/head" \
         || { echo "bngsim-test: no pull request $PR at $REPO" >&2; exit 2; }
 elif [ -n "$REF" ]; then
+    # GitHub fetches a commit only by its whole id; a shorter one is looked up
+    # in main's history, which is fetched already.
     fetch "+$REF:refs/bngsim-test/head" 2>/dev/null || fetch "+refs/heads/$REF:refs/bngsim-test/head" 2>/dev/null \
-        || fetch "+refs/tags/$REF:refs/bngsim-test/head" \
-        || { echo "bngsim-test: no branch, tag or commit $REF at $REPO" >&2; exit 2; }
+        || fetch "+refs/tags/$REF:refs/bngsim-test/head" 2>/dev/null \
+        || { short=$(git -C /src rev-parse -q --verify "refs/remotes/origin/main" >/dev/null \
+                     && echo "$REF" | grep -qE '^[0-9a-fA-F]{4,39}$' \
+                     && git -C /src rev-parse -q --verify "$REF^{commit}") \
+             && git -C /src update-ref refs/bngsim-test/head "$short"; } \
+        || { echo "bngsim-test: no branch, tag or commit $REF at $REPO (a commit not on main needs its whole 40-character id)" >&2; exit 2; }
 else
     git -C /src update-ref refs/bngsim-test/head refs/remotes/origin/main
 fi

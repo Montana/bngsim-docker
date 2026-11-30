@@ -133,3 +133,50 @@ def test_bngsim_test_never_fetches_over_a_mounted_tree(tmp_path):
                             IMAGE, "bngsim-test", *args], capture_output=True, text=True, timeout=60)
         assert r.returncode == 2 and "a tree is mounted at /tree" in r.stderr, r.stdout + r.stderr
         assert "fetching" not in r.stdout
+
+
+def _local_repo(tmp_path: Path) -> tuple[Path, str, str]:
+    """A repo with two commits on main and one on a side branch: (path, the
+    first main commit, the side commit)."""
+    repo = tmp_path / "repo"
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    for n in (1, 2):
+        (repo / "f").write_text(str(n))
+        subprocess.run([*git, "add", "f"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", str(n)], check=True)
+    first = subprocess.run([*git, "rev-parse", "HEAD~1"], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run([*git, "checkout", "-q", "-b", "side"], check=True)
+    (repo / "f").write_text("side")
+    subprocess.run([*git, "commit", "-q", "-am", "side"], check=True)
+    side = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    subprocess.run([*git, "checkout", "-q", "main"], check=True)
+    return repo, first, side
+
+
+def _bngsim_test_on(repo: Path, stub: Path, *args: str) -> subprocess.CompletedProcess:
+    """bngsim-test fetching from *repo*, with container-test.sh replaced by a stub
+    that prints the commit it would test."""
+    stub.mkdir(exist_ok=True)
+    (stub / "container-test.sh").write_text("#!/bin/sh\necho \"would test $(git -C /src rev-parse HEAD)\"\n")
+    (stub / "container-test.sh").chmod(0o755)
+    return subprocess.run(["docker", "run", "--rm", "--platform", f"linux/{ARCH}", "-v", f"{repo}:/repo:ro",
+                           "-v", f"{stub}:/stub:ro", "-e", "PATH=/stub:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                           IMAGE, "bngsim-test", "--repo", "file:///repo", *args],
+                          capture_output=True, text=True, timeout=120)
+
+
+def test_bngsim_test_takes_a_short_commit_id_on_main(tmp_path):
+    """GitHub fetches a commit only by its whole id: a short one is found in main's history."""
+    repo, first, _ = _local_repo(tmp_path)
+    for ref in (first, first[:8]):
+        r = _bngsim_test_on(repo, tmp_path / "stub", "--ref", ref)
+        assert r.returncode == 0 and f"would test {first}" in r.stdout, r.stdout + r.stderr
+
+
+def test_bngsim_test_says_a_short_id_off_main_needs_the_whole_id(tmp_path):
+    repo, _, side = _local_repo(tmp_path)
+    r = _bngsim_test_on(repo, tmp_path / "stub", "--ref", side[:8])
+    assert r.returncode == 2 and "needs its whole 40-character id" in r.stderr, r.stdout + r.stderr
+    r = _bngsim_test_on(repo, tmp_path / "stub", "--ref", side)
+    assert r.returncode == 0 and f"would test {side}" in r.stdout, r.stdout + r.stderr
