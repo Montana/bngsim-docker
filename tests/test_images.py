@@ -392,3 +392,16 @@ def test_lesson_2_s_replicate_cell_needs_only_the_imports():
     nb = json.loads((LESSONS / "2-ode-and-stochastic.ipynb").read_text(encoding="utf-8"))
     (cell,) = ["".join(c["source"]) for c in nb["cells"] if "run_replicates" in "".join(c["source"])]
     assert "X_ode" not in cell and "t = np.asarray(reps[0].time)" in cell
+
+
+def test_a_change_to_a_script_the_images_copy_publishes_them():
+    """d44cd1b fixed bngsim-vs-bng2 under scripts/, and no publish ran: the
+    workflow fired on images/** alone."""
+    # Read off the text: CI installs pytest alone, no YAML parser.
+    push = PUBLISH[PUBLISH.index("on:"):PUBLISH.index("schedule:")]
+    m = re.search(r"^\s+paths: \[(.*)\]$", push, re.M)
+    assert m, push
+    paths = [s.strip().strip('"') for s in m.group(1).split(",")]
+    assert "scripts/**" in paths and "images/**" in paths
+    copied = re.findall(r"COPY --from=scripts[^\n]*", BASE + RUN_IMAGE + UBUNTU)
+    assert copied, "the images copy nothing from scripts/: this test has lost its reason"

@@ -16,7 +16,10 @@ name: publish
 on:
   push:
     branches: [main]
-    paths: ["images/**", ".github/workflows/publish.yml"]
+    # The images copy scripts/ in too (bngsim-test, container-test.sh,
+    # build-antimony.sh, bng2, bngsim-vs-bng2): a fix there is published as
+    # one to a Dockerfile is, not left for the weekly rebuild.
+    paths: ["images/**", "scripts/**", ".github/workflows/publish.yml"]
   schedule:
     - cron: "41 5 * * 1"  # weekly, before ci.yml's run: everything, from fresh bases
     - cron: "17 6 * * *"  # daily: a new bngsim release on PyPI, if not yet published
