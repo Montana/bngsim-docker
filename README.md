@@ -202,6 +202,7 @@ python bngsim_docker.py test --tree ~/work/bngsim    # the whole of python/tests
 python bngsim_docker.py test --tree ~/work/bngsim --tests python/tests/test_x.py
 python bngsim_docker.py test --tree ~/work/bngsim --tests 'python/tests/test_sbml*.py'   # quoted: expanded in the tree
 python bngsim_docker.py test --tree ~/work/bngsim --tests-from touched.txt   # one target a line
+prepr_check.py --list-touched-tests | python bngsim_docker.py test --tree . --tests-from -   # bngsim-preflights' list
 python bngsim_docker.py test --tree ~/work/bngsim --kind ubuntu
 python bngsim_docker.py compare --tree ~/work/branch --main ~/work/main
 python bngsim_docker.py compare --tree ~/work/branch --merge-main   # main: the one it was merged with
@@ -295,12 +296,14 @@ And by `test` and `compare`:
 | `--tree` | `.` | the bngsim tree to test |
 | `--main` | `--remote`'s main, fetched | (`compare`) a checkout of bngsim's main. Left out, `compare` reruns on main as fetched now; with `--merge-main`, on the very main the branch was merged with, so a failure that main's newer commits cause is not read as the branch's. A `--main` at another commit than the one merged with is warned of |
 | `--tests` | `python/tests` | test files, ids, or quoted glob patterns, expanded in the tree. A pattern that matches no file, or a file not in the tree, stops the run before the build (unquoted, zsh drops the whole command on a pattern that matches nothing) |
-| `--tests-from` | none | a file of the same, one a line, `#` comments allowed; added after `--tests`, each target once |
+| `--tests-from` | none | a file of the same, one a line, `#` comments allowed; added after `--tests`, each target once. `-` reads them from stdin |
 | `--workers` | 3 | pytest-xdist workers |
 | `--build-jobs` | 2 | compiles at once (see [Troubleshooting](#troubleshooting)) |
 | `--memory` | `10g` | the container's memory limit |
 | `--no-ccache` | off | build without the compiler cache |
 | `--out` | `docker-check/` | where `build.log`, `pytest.log` and `docker.log` go (`compare`: `branch/` and `main/` under it) |
+
+A run says what it tested, on the console and in `docker.log`: `testing <sha>` for a clean checkout (the line bngsim-preflights' gate reads to tell a run of HEAD's code), or, where the tree has uncommitted work, which the copy carries in, `testing the tree at <sha> with N uncommitted change(s) (git status), not a commit`. `--pr` and `--merge-main` name the commit they made.
 | `--timeout` | 5400 | seconds for each run |
 | `--image` | the `--kind` / `--arch` image | run another tag, such as `:candidate` |
 | `--known` | `known-failures.txt` | (`test` only) the standing failures |

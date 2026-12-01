@@ -499,6 +499,24 @@ def short(tree: Path, ref: str) -> str:
     return _git(tree, "rev-parse", "--short", ref, dry=False).stdout.strip()
 
 
+def tested_line(tree: Path, *, dry: bool) -> str | None:
+    """What a plain run (no --pr, no --merge-main) tests, for the console and
+    docker.log: `testing <sha>` for a clean checkout, the line bngsim-preflights'
+    gate reads to tell a run of HEAD's code; for a tree with uncommitted work,
+    a line naming no commit as tested, since the copy carries that work in.
+    None for a dry run or a tree that is not a git checkout."""
+    if dry:
+        return None
+    head = _git(tree, "rev-parse", "--short", "HEAD", dry=False)
+    if head.returncode != 0 or not head.stdout.strip():
+        return None
+    sha = head.stdout.strip()
+    changed = [ln for ln in _git(tree, "status", "--porcelain", dry=False).stdout.splitlines() if ln.strip()]
+    if not changed:
+        return f"testing {sha}"
+    return f"testing the tree at {sha} with {len(changed)} uncommitted change(s) (git status), not a commit"
+
+
 @contextlib.contextmanager
 def worktree_at(tree: Path, ref: str, *, dry: bool) -> Iterator[Path]:
     """A worktree of `tree`'s repository at `ref`, in a scratch directory, removed
@@ -706,7 +724,7 @@ def test_targets(tree: Path, tests: list[str], tests_from: Path | None = None, *
     given = list(tests)
     if tests_from is not None:
         try:
-            lines = tests_from.read_text(encoding="utf-8").splitlines()
+            lines = (sys.stdin.read() if str(tests_from) == "-" else tests_from.read_text(encoding="utf-8")).splitlines()
         except OSError as e:
             raise SystemExit(f"--tests-from {tests_from}: {e.strerror or e}") from None
         given += [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
@@ -788,10 +806,22 @@ def _a_testing_image(kind: str) -> None:
                          f"test in one of {', '.join(TESTING)}")
 
 
+def _plain_tested(a: argparse.Namespace, w: Where) -> str | None:
+    """Print and return what a plain run tests, read before the build (the tree
+    may change during it). --pr and --merge-main print their own."""
+    if a.pr is not None or a.merge_main or a.tree is None:
+        return None
+    line = tested_line(Path(a.tree).resolve(), dry=w.dry)
+    if line:
+        print(line, flush=True)
+    return line
+
+
 def cmd_test(a: argparse.Namespace) -> int:
     _a_testing_image(a.kind)
     w = _where(a)
     warnings = _start(w, a.kind)
+    tested = _plain_tested(a, w)
     with (checkout_for_pr(a, dry=w.dry),
           prepared_tree(a.tree, pr=a.pr, merge_main=a.merge_main, uncommitted=a.uncommitted,
                         remote=a.remote, dry=w.dry) as tree):
@@ -804,7 +834,7 @@ def cmd_test(a: argparse.Namespace) -> int:
     standing, new = sort_failures(run.failed, known)
     no_antimony, new = needs_antimony(new, run.messages) if w.arch == "arm64" else ([], new)
     lines = [f"image {w.image}" + (f" (emulated: {w.arch} on an {native} Docker)" if emulated else ""),
-             *warnings, *filter(None, [cache_line(a.out)]),
+             *filter(None, [tested]), *warnings, *filter(None, [cache_line(a.out)]),
              f"summary: {run.summary or 'no pytest summary (see build.log)'}"]
     lines += [f"  standing (fails on main here too): {t}" for t in standing]
     if no_antimony:
@@ -834,6 +864,7 @@ def cmd_compare(a: argparse.Namespace) -> int:
 def _compare(a: argparse.Namespace) -> int:
     w = _where(a)
     warnings = _start(w, a.kind)
+    tested = _plain_tested(a, w)
     with prepared_tree(a.tree, pr=a.pr, merge_main=a.merge_main, uncommitted=a.uncommitted,
                        remote=a.remote, dry=w.dry) as tree:
         branch = run_tree(tree, a.out / "branch", test_targets(tree, a.tests, a.tests_from, dry=w.dry), w)
@@ -841,7 +872,7 @@ def _compare(a: argparse.Namespace) -> int:
         with main_tree(a, dry=True) as (m, _):
             run_tree(m, a.out / "main", ["<the branch's failures>"], w)
         return 0
-    lines = [f"image {w.image}", *warnings, *filter(None, [cache_line(a.out / "branch")]),
+    lines = [f"image {w.image}", *filter(None, [tested]), *warnings, *filter(None, [cache_line(a.out / "branch")]),
              f"branch: {branch.summary or 'no pytest summary (see branch/build.log)'}"]
     if not branch.summary:
         _report(a.out, [*lines, "the branch's run did not finish"])
@@ -972,7 +1003,8 @@ def main(argv: list[str] | None = None) -> int:
                        help="test files, ids or quoted glob patterns (default: python/tests); "
                             "a pattern that matches nothing stops the run")
         p.add_argument("--tests-from", type=Path,
-                       help="a file of test files, ids or patterns, one a line (# comments allowed)")
+                       help="a file of test files, ids or patterns, one a line (# comments allowed); "
+                            "- reads them from stdin")
         p.add_argument("--workers", type=int, default=3, help="pytest-xdist workers")
         p.add_argument("--build-jobs", type=int, default=2,
                        help="compiles at once (default 2: ExprTk alone takes several GB)")

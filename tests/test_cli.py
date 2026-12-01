@@ -727,3 +727,76 @@ def test_a_dry_run_keeps_what_it_cannot_check(tmp_path):
                                   "python/tests/test_sbml*.py"], dry=True) == [
         "python/tests/test_gone.py", "python/tests/test_x*.py",
         "python/tests/test_sbml_a.py", "python/tests/test_sbml_b.py"]
+
+
+# --- what a plain run tests, and --tests-from - -----------------------------------------
+
+# bngsim-preflights' gate reads a run's commit from this line (prepr_check._DOCKER_TESTED).
+GATE_READS = re.compile(r"^testing ([0-9a-f]{7,40})\b", re.M)
+
+
+def _repo(tmp_path: Path) -> Path:
+    import subprocess
+
+    tree = _tree(tmp_path / "repo")
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}
+    for cmd in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "base"]):
+        subprocess.run(["git", "-C", str(tree), *cmd], check=True, env=env, capture_output=True)
+    return tree
+
+
+def _head(tree: Path) -> str:
+    import subprocess
+
+    return subprocess.run(["git", "-C", str(tree), "rev-parse", "--short", "HEAD"],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def test_a_clean_checkout_s_run_names_its_commit_as_the_gate_reads_it(tmp_path):
+    tree = _repo(tmp_path)
+    line = bd.tested_line(tree, dry=False)
+    assert line == f"testing {_head(tree)}"
+    assert GATE_READS.search(line).group(1) == _head(tree)
+
+
+def test_uncommitted_work_is_said_and_names_no_commit(tmp_path):
+    # The copy carries the work in, so no commit was what ran.
+    tree = _repo(tmp_path)
+    (tree / "python" / "tests" / "test_net.py").write_text("def test_x():\n    assert 1\n")
+    (tree / "new.py").write_text("x = 1\n")
+    line = bd.tested_line(tree, dry=False)
+    assert "2 uncommitted change(s)" in line and _head(tree) in line
+    assert GATE_READS.search(line) is None
+
+
+def test_no_line_for_a_dry_run_or_a_tree_outside_git(tmp_path):
+    assert bd.tested_line(_repo(tmp_path), dry=True) is None
+    assert bd.tested_line(_tree(tmp_path / "plain"), dry=False) is None
+
+
+def test_test_writes_the_line_to_docker_log(monkeypatch, tmp_path, capsys):
+    tree = _repo(tmp_path)
+    (tree / "python" / "bngsim").mkdir()
+    (tree / "python" / "bngsim" / "__init__.py").write_text("")
+    import subprocess
+
+    subprocess.run(["git", "-C", str(tree), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(tree), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "pkg"],
+                   check=True)
+    monkeypatch.setattr(bd, "probe", lambda *a, **k: True)
+    monkeypatch.setattr(bd, "stale_image", lambda *a, **k: [])
+    monkeypatch.setattr(bd, "daemon_arch", lambda: "amd64")
+    monkeypatch.setattr(bd, "run_tree", lambda *a, **k: bd.Run("5 passed"))
+    out = tmp_path / "o"
+    out.mkdir()
+    assert bd.main(["test", "--tree", str(tree), "--out", str(out)]) == 0
+    assert GATE_READS.search((out / "docker.log").read_text()).group(1) == _head(tree)
+    assert f"testing {_head(tree)}" in capsys.readouterr().out
+
+
+def test_a_list_can_come_from_stdin(monkeypatch, tmp_path):
+    import io
+
+    monkeypatch.setattr("sys.stdin", io.StringIO("# from the gate\npython/tests/test_net.py\n"))
+    assert bd.test_targets(_tree(tmp_path), [], Path("-")) == ["python/tests/test_net.py"]
