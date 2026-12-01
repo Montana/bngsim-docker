@@ -693,6 +693,42 @@ def cmd_bng2(a: argparse.Namespace) -> int:
     return r.returncode
 
 
+_GLOB = re.compile(r"[*?[]")
+
+
+def test_targets(tree: Path, tests: list[str], tests_from: Path | None = None, *, dry: bool = False) -> list[str]:
+    """The pytest targets: `tests`, then each line of `tests_from` (blank lines and
+    `#` comments left out), with a glob pattern expanded in `tree` and repeats
+    dropped. A pattern that matches no file, or a file that is not in `tree`, stops
+    the run before the build: quoted, a pattern reaches here; unquoted, a shell may
+    expand it to nothing and drop the whole command, as zsh does. A dry run
+    only prints: a pattern is expanded where it matches and kept as given where not."""
+    given = list(tests)
+    if tests_from is not None:
+        try:
+            lines = tests_from.read_text(encoding="utf-8").splitlines()
+        except OSError as e:
+            raise SystemExit(f"--tests-from {tests_from}: {e.strerror or e}") from None
+        given += [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+    check = tree.is_dir() and not dry
+    out: list[str] = []
+    for t in given:
+        path, sep, rest = t.partition("::")
+        # A test id's [parameters] are not a glob: only the path part is read.
+        if _GLOB.search(path) and not sep:
+            found = sorted(str(f.relative_to(tree)) for f in tree.glob(path) if f.is_file()) if tree.is_dir() else []
+            if not found and not check:
+                found = [t]
+            if not found:
+                raise SystemExit(f"--tests: {t!r} matches no file in {tree}")
+            out += found
+            continue
+        if check and not (tree / path).exists():
+            raise SystemExit(f"--tests: {path} is not in {tree}")
+        out.append(t)
+    return list(dict.fromkeys(out))
+
+
 def run_tree(tree: Path, out: Path, tests: list[str], w: Where) -> Run:
     """Copy `tree` in, build it, run `tests`; the logs go to `out`."""
     tree = tree.resolve()
@@ -759,7 +795,7 @@ def cmd_test(a: argparse.Namespace) -> int:
     with (checkout_for_pr(a, dry=w.dry),
           prepared_tree(a.tree, pr=a.pr, merge_main=a.merge_main, uncommitted=a.uncommitted,
                         remote=a.remote, dry=w.dry) as tree):
-        run = run_tree(tree, a.out, a.tests, w)
+        run = run_tree(tree, a.out, test_targets(tree, a.tests, a.tests_from, dry=w.dry), w)
     if w.dry:
         return 0
     native = daemon_arch()
@@ -800,7 +836,7 @@ def _compare(a: argparse.Namespace) -> int:
     warnings = _start(w, a.kind)
     with prepared_tree(a.tree, pr=a.pr, merge_main=a.merge_main, uncommitted=a.uncommitted,
                        remote=a.remote, dry=w.dry) as tree:
-        branch = run_tree(tree, a.out / "branch", a.tests, w)
+        branch = run_tree(tree, a.out / "branch", test_targets(tree, a.tests, a.tests_from, dry=w.dry), w)
     if w.dry:
         with main_tree(a, dry=True) as (m, _):
             run_tree(m, a.out / "main", ["<the branch's failures>"], w)
@@ -932,7 +968,11 @@ def main(argv: list[str] | None = None) -> int:
         if name == "compare":
             p.add_argument("--main", type=Path,
                            help="a checkout of bngsim's main (default: --remote's main, fetched now)")
-        p.add_argument("--tests", nargs="*", default=[], help="test files or ids (default: python/tests)")
+        p.add_argument("--tests", nargs="*", default=[],
+                       help="test files, ids or quoted glob patterns (default: python/tests); "
+                            "a pattern that matches nothing stops the run")
+        p.add_argument("--tests-from", type=Path,
+                       help="a file of test files, ids or patterns, one a line (# comments allowed)")
         p.add_argument("--workers", type=int, default=3, help="pytest-xdist workers")
         p.add_argument("--build-jobs", type=int, default=2,
                        help="compiles at once (default 2: ExprTk alone takes several GB)")

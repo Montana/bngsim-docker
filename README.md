@@ -200,6 +200,8 @@ python bngsim_docker.py probe                        # does a container start?
 
 python bngsim_docker.py test --tree ~/work/bngsim    # the whole of python/tests
 python bngsim_docker.py test --tree ~/work/bngsim --tests python/tests/test_x.py
+python bngsim_docker.py test --tree ~/work/bngsim --tests 'python/tests/test_sbml*.py'   # quoted: expanded in the tree
+python bngsim_docker.py test --tree ~/work/bngsim --tests-from touched.txt   # one target a line
 python bngsim_docker.py test --tree ~/work/bngsim --kind ubuntu
 python bngsim_docker.py compare --tree ~/work/branch --main ~/work/main
 python bngsim_docker.py compare --tree ~/work/branch --merge-main   # main: the one it was merged with
@@ -292,7 +294,8 @@ And by `test` and `compare`:
 |---|---|---|
 | `--tree` | `.` | the bngsim tree to test |
 | `--main` | `--remote`'s main, fetched | (`compare`) a checkout of bngsim's main. Left out, `compare` reruns on main as fetched now; with `--merge-main`, on the very main the branch was merged with, so a failure that main's newer commits cause is not read as the branch's. A `--main` at another commit than the one merged with is warned of |
-| `--tests` | `python/tests` | test files or ids |
+| `--tests` | `python/tests` | test files, ids, or quoted glob patterns, expanded in the tree. A pattern that matches no file, or a file not in the tree, stops the run before the build (unquoted, zsh drops the whole command on a pattern that matches nothing) |
+| `--tests-from` | none | a file of the same, one a line, `#` comments allowed; added after `--tests`, each target once |
 | `--workers` | 3 | pytest-xdist workers |
 | `--build-jobs` | 2 | compiles at once (see [Troubleshooting](#troubleshooting)) |
 | `--memory` | `10g` | the container's memory limit |

@@ -636,3 +636,94 @@ def test_a_change_to_a_run_image_script_makes_the_bngsim_images_stale(monkeypatc
         for kind in ("bngsim", "bngsim-jupyter"):
             warnings, _ = _stale(monkeypatch, kind, f"{_digest('Dockerfile.bngsim')}  Dockerfile.bngsim\n" + old)
             assert len(warnings) == 1 and f"older scripts/{name}" in warnings[0], (kind, warnings)
+
+
+# --- --tests patterns and --tests-from ---------------------------------------------------
+
+
+def _tree(tmp_path: Path) -> Path:
+    for name in ("test_sbml_a.py", "test_sbml_b.py", "test_net.py"):
+        (tmp_path / "python" / "tests").mkdir(parents=True, exist_ok=True)
+        (tmp_path / "python" / "tests" / name).write_text("def test_x():\n    pass\n")
+    return tmp_path
+
+
+def test_a_quoted_pattern_is_expanded_in_the_tree(tmp_path):
+    tree = _tree(tmp_path)
+    assert bd.test_targets(tree, ["python/tests/test_sbml*.py"]) == [
+        "python/tests/test_sbml_a.py", "python/tests/test_sbml_b.py"]
+
+
+def test_a_pattern_that_matches_nothing_stops_the_run(tmp_path):
+    # Unquoted in zsh, such a pattern dropped the whole command (no matches found).
+    with pytest.raises(SystemExit, match="test_bngl_writer"):
+        bd.test_targets(_tree(tmp_path), ["python/tests/test_sbml*.py", "python/tests/test_bngl_writer*.py"])
+
+
+def test_a_file_that_is_not_in_the_tree_stops_the_run(tmp_path):
+    with pytest.raises(SystemExit, match="test_gone.py is not in"):
+        bd.test_targets(_tree(tmp_path), ["python/tests/test_gone.py"])
+
+
+def test_a_test_id_s_brackets_are_not_a_pattern(tmp_path):
+    tree = _tree(tmp_path)
+    tid = "python/tests/test_net.py::test_x[docs/user-guide/checking.md]"
+    assert bd.test_targets(tree, [tid]) == [tid]
+    with pytest.raises(SystemExit, match="test_gone.py is not in"):
+        bd.test_targets(tree, ["python/tests/test_gone.py::test_x[a]"])
+
+
+def test_a_list_file_adds_targets_once_each(tmp_path):
+    tree = _tree(tmp_path)
+    listing = tmp_path / "touched.txt"
+    listing.write_text("# from the gate\npython/tests/test_net.py\n\npython/tests/test_sbml*.py\n")
+    assert bd.test_targets(tree, ["python/tests/test_net.py"], listing) == [
+        "python/tests/test_net.py", "python/tests/test_sbml_a.py", "python/tests/test_sbml_b.py"]
+
+
+def test_a_missing_list_file_is_said(tmp_path):
+    with pytest.raises(SystemExit, match="--tests-from"):
+        bd.test_targets(_tree(tmp_path), [], tmp_path / "nope.txt")
+
+
+def test_no_targets_runs_the_default(tmp_path):
+    # Empty stays empty: the container script runs python/tests.
+    assert bd.test_targets(_tree(tmp_path), []) == []
+
+
+def test_test_runs_the_expanded_targets(monkeypatch, tmp_path):
+    tree = _tree(tmp_path)
+    (tree / "python" / "bngsim").mkdir()
+    seen = {}
+
+    def fake_run_tree(t, out, tests, w):
+        seen["tests"] = tests
+        return bd.Run("2 passed in 0.1s")
+
+    monkeypatch.setattr(bd, "run_tree", fake_run_tree)
+    monkeypatch.setattr(bd, "probe", lambda *a, **k: True)
+    monkeypatch.setattr(bd, "stale_image", lambda *a, **k: [])
+    monkeypatch.setattr(bd, "daemon_arch", lambda: "amd64")
+    rc = bd.main(["test", "--tree", str(tree), "--out", str(tmp_path / "out"),
+                  "--tests", "python/tests/test_sbml*.py"])
+    assert rc == 0
+    assert seen["tests"] == ["python/tests/test_sbml_a.py", "python/tests/test_sbml_b.py"]
+
+
+def test_test_stops_on_an_empty_pattern_before_the_build(monkeypatch, tmp_path):
+    tree = _tree(tmp_path)
+    (tree / "python" / "bngsim").mkdir()
+    monkeypatch.setattr(bd, "probe", lambda *a, **k: True)
+    monkeypatch.setattr(bd, "stale_image", lambda *a, **k: [])
+    monkeypatch.setattr(bd, "run_tree", lambda *a, **k: pytest.fail("built though a pattern matched nothing"))
+    with pytest.raises(SystemExit, match="matches no file"):
+        bd.main(["test", "--tree", str(tree), "--tests", "python/tests/test_bngl_writer*.py"])
+
+
+def test_a_dry_run_keeps_what_it_cannot_check(tmp_path):
+    # A dry run only prints the commands: a missing file or an empty pattern is kept as given.
+    tree = _tree(tmp_path)
+    assert bd.test_targets(tree, ["python/tests/test_gone.py", "python/tests/test_x*.py",
+                                  "python/tests/test_sbml*.py"], dry=True) == [
+        "python/tests/test_gone.py", "python/tests/test_x*.py",
+        "python/tests/test_sbml_a.py", "python/tests/test_sbml_b.py"]
