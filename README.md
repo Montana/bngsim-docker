@@ -302,8 +302,6 @@ And by `test` and `compare`:
 | `--memory` | `10g` | the container's memory limit |
 | `--no-ccache` | off | build without the compiler cache |
 | `--out` | `docker-check/` | where `build.log`, `pytest.log` and `docker.log` go (`compare`: `branch/` and `main/` under it) |
-
-A run says what it tested, on the console and in `docker.log`: `testing <sha>` for a clean checkout (the line bngsim-preflights' gate reads to tell a run of HEAD's code), or, where the tree has uncommitted work, which the copy carries in, `testing the tree at <sha> with N uncommitted change(s) (git status), not a commit`. `--pr` and `--merge-main` name the commit they made.
 | `--timeout` | 5400 | seconds for each run |
 | `--image` | the `--kind` / `--arch` image | run another tag, such as `:candidate` |
 | `--known` | `known-failures.txt` | (`test` only) the standing failures |
@@ -313,6 +311,9 @@ A run says what it tested, on the console and in `docker.log`: `testing <sha>` f
 | `--uncommitted` | off | with `--merge-main`: carry the tree's uncommitted edits, deletions and untracked files (not ignored ones) onto the merge; changes that do not apply to it stop the run |
 | `--remote` | `origin` | where `--pr` and `--merge-main` fetch from |
 | `--repo-url` | `https://github.com/lanl/bngsim` | with `--pr` and no bngsim checkout at `--tree`: the repository to clone (partially, in a scratch directory, removed afterwards), so `--pr` works from anywhere |
+
+A run says what it tested, on the console and in `docker.log`: `testing <sha>` for a clean checkout (the line bngsim-preflights' gate reads to tell a run of HEAD's code), or, where the tree has uncommitted work, which the copy carries in, `testing the tree at <sha> with N uncommitted change(s) (git status), not a commit`. `--pr` and `--merge-main` name the commit they made.
+
 
 With `--pr` or `--merge-main` the run tests a commit, not the tree as it stands: the commit is checked out in a worktree of the tree's repository, in a scratch directory, and removed afterwards. Every file the commit tracks is there (a checkout that has deleted or not yet made a file, such as `uv.lock`, still tests with it, unless `--uncommitted` carries the deletion in), and uncommitted changes are not unless `--uncommitted` carries them in (a warning says when the tree has some). The fetches go to `refs/bngsim-docker/`, so the tree's own branches and `origin/*` do not move. A merge that conflicts stops the run and names the files.
 
