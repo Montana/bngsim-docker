@@ -7,7 +7,7 @@
 # Binder runs the server itself, as an ordinary user with uid 1000 and through
 # jupyterhub-singleuser; the examples are copied into that user's home, so the
 # file browser opens on them and a student's edits can be saved.
-FROM montanamendy/bngsim:jupyter
+FROM montanamendy/bngsim:jupyter@sha256:2da6270efe9719137390eb6c40840adf511e73cdf6866d39d3c6b8fffd0103db
 
 # The image runs as its own user (bngsim); installing and adding Binder's user
 # need root, and the last line hands the server to Binder's user.
