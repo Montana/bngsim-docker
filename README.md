@@ -45,9 +45,9 @@ The image runs as an ordinary user, `bngsim` (uid 1000), not as root. On Linux, 
 | Tag | |
 |---|---|
 | `latest`, `jupyter` | the newest bngsim release; the second with JupyterLab and matplotlib |
-| `0.18`, `0.18-jupyter` | the newest release in the 0.18 series (patch releases arrive; 0.19 does not) |
-| `0.18.0`, `0.18.0-jupyter` | one release, for good: pin this for a course or a paper |
-| `0.18.0-amd64`, `0.18.0-jupyter-arm64`, ... | one architecture |
+| `0.19`, `0.19-jupyter` | the newest release in the 0.19 series (patch releases arrive; 0.20 does not) |
+| `0.19.0`, `0.19.0-jupyter` | one release, for good: pin this for a course or a paper |
+| `0.19.0-amd64`, `0.19.0-jupyter-arm64`, ... | one architecture |
 
 A new bngsim release on PyPI is published within a day (the publish job checks daily), and every image is rebuilt weekly from a freshly pulled base, for Debian's security fixes.
 
@@ -69,7 +69,7 @@ docker run --rm --platform linux/amd64 -v "$PWD":/work montanamendy/bngsim bngsi
 ```
 
 ```
-model.bngl: BNG2.pl against bngsim 0.18.0, rtol 1e-06
+model.bngl: BNG2.pl against bngsim 0.19.0, rtol 1e-06
   run 1 (first), model_first.gdat:
     Atot             BNG2.pl 50.915783      bngsim 50.915783      max rel diff 3.21e-08  agree
     Btot             BNG2.pl 49.084217      bngsim 49.084217      max rel diff 4.21e-08  agree
@@ -82,7 +82,7 @@ One line that anyone can run, for an issue or a pull request that says bngsim an
 
 ```bash
 mkdir -p ~/.claude/skills/bngsim
-docker run --rm montanamendy/bngsim:0.18.0 cat /examples/SKILL.md > ~/.claude/skills/bngsim/SKILL.md
+docker run --rm montanamendy/bngsim:0.19.0 cat /examples/SKILL.md > ~/.claude/skills/bngsim/SKILL.md
 ```
 
 ### In a notebook
@@ -120,7 +120,7 @@ It opens on `examples/tour.ipynb`: a rule-based ligand-receptor model in BNGL, s
 docker run --rm -p 8888:8888 -v "$PWD":/work montanamendy/bngsim:jupyter
 ```
 
-then open the `http://127.0.0.1:8888/lab?token=...` address it prints; work saved in `/work` is in the folder the command was run from. To give a whole class the identical version for a course, name it: `montanamendy/bngsim:0.18.0-jupyter`. The same images are on `montanamendy/bngsim-linux` too, as `jupyter` and `run`.
+then open the `http://127.0.0.1:8888/lab?token=...` address it prints; work saved in `/work` is in the folder the command was run from. To give a whole class the identical version for a course, name it: `montanamendy/bngsim:0.19.0-jupyter`. The same images are on `montanamendy/bngsim-linux` too, as `jupyter` and `run`.
 
 **Without Jupyter**, one command runs the examples and prints the results with their exact answers:
 
@@ -398,6 +398,8 @@ A handful of tests fail in these containers on bngsim's main too. [`known-failur
 | `test_codegen_compile_reaping.py::test_a_compiler_that_cannot_be_started_raises_as_popen_did` | an amd64 image **emulated** (on an Apple Silicon host) | under x86-64 emulation `os.posix_spawnp` does not report a missing program (the child exits 127), so bngsim's compile supervisor raises no `FileNotFoundError`. The same glibc raises it natively: on the arm64 image and CI's x86 runners the test passes |
 | `test_codegen_toolchain_verdict.py::test_a_missing_compiler_is_a_verdict_said_once` | the same | the same cause: the refusal reads "the C toolchain cannot build a codegen library", not "C compiler not found" |
 | `test_run_tests_sh.py::test_the_script_itself_runs_walk_up_dependent_tests_green` | Debian, BioNetGen | the optional extras are not installed (jax, diffrax, roadrunner, vivarium-core); it passes on the Ubuntu image, which installs the `dev` extra |
+| `test_cli_deadline.py::test_out_that_is_not_writable_is_refused_and_kept` | every image | the container runs the tests as root, which a file's mode does not stop: the write to a `0444` file that the test expects refused succeeds. It passes as an ordinary user, as on bngsim's CI |
+| `test_cli_deadline.py::test_a_copy_refused_for_permission_is_refused_not_renamed_over` | the same | the same cause: root's copy over a `0444` file raises no `PermissionError` |
 
 Measured on bngsim main: the Debian image, 4 failed and 79 passed on these files and a few others (the full suite, in the image `linux_check.py` ran before this repository: the same 4 failed, 19,932 passed); the Ubuntu image, 4 failed and 88 passed before its RoadRunner fix, then that file 22 passed. A fourth, `test_vendor_script_git_cwd.py`, failed in every image because the tree is copied without `.git`; the script now makes the copy a Git checkout before the build, committing exactly the files the host's checkout tracks (the CLI lists them), so the build stamps a commit and the tests that ask git what is tracked read what they do on the host. A tree from no checkout is left without `.git`, and those tests skip.
 
