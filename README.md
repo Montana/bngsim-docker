@@ -78,11 +78,10 @@ all compared values agree
 
 One line that anyone can run, for an issue or a pull request that says bngsim and BioNetGen disagree. BNG2.pl generates networks on either architecture, but its `simulate` runs BioNetGen's `run_network`, which is x86-64 only: use `--platform linux/amd64` (emulated on Apple Silicon); on arm64 the command says so. Stochastic and network-free runs, and scans, are listed and not compared.
 
-**The agent guide.** `/examples/SKILL.md` is bngsim's guide for the image's own release, as a Claude Code skill:
+**The agent guide.** `/examples/SKILL.md` is bngsim's guide for the image's own release, as a `SKILL.md` for a coding agent. Write it to wherever your agent reads its skills:
 
 ```bash
-mkdir -p ~/.claude/skills/bngsim
-docker run --rm montanamendy/bngsim:0.19.0 cat /examples/SKILL.md > ~/.claude/skills/bngsim/SKILL.md
+docker run --rm montanamendy/bngsim:0.19.0 cat /examples/SKILL.md > SKILL.md
 ```
 
 ### In a notebook

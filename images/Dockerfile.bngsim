@@ -107,7 +107,7 @@ COPY examples /examples
 COPY --from=scripts --chmod=0755 bng2 bngsim-vs-bng2 /usr/local/bin/
 
 # The agent guide for this image's bngsim, as a SKILL.md: copy it to
-# ~/.claude/skills/bngsim/SKILL.md (or a project's .claude/skills/bngsim/).
+# wherever a coding agent reads its skills.
 # A release before the guide (0.17 and earlier) builds without it.
 RUN if python -m bngsim skill --out /examples/SKILL.md 2>/dev/null; then \
         grep -q "^name: bngsim" /examples/SKILL.md; \
