@@ -7,7 +7,7 @@
 #
 #   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest -f images/Dockerfile images
 #   docker build --platform linux/amd64 -t bngsim-linux-bionetgen:latest \
-#       -f images/Dockerfile.bionetgen images
+#       --build-context scripts=scripts -f images/Dockerfile.bionetgen images
 ARG BASE=bngsim-linux-amd64:latest
 # The tag is the BASE argument's (DL3006); the platform is fixed because
 # BioNetGen's Linux binaries are x86-64 (DL3029).
@@ -22,13 +22,15 @@ ARG BNG_SHA256=b85743d422aa3fd112aceb3725dd1b1f2ff1ad829d20d71682680426582bcb5d
 
 # BNG2.pl is Perl; Debian's perl is enough for it.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends curl perl \
+    && apt-get install -y --no-install-recommends perl \
     && rm -rf /var/lib/apt/lists/*
 
-# --retry: GitHub's release downloads fail now and then (an expired link).
-RUN curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors -o /tmp/bng.tgz \
-        "https://github.com/RuleWorld/bionetgen/releases/download/BioNetGen-${BNG_VERSION}/BioNetGen-${BNG_VERSION}-linux.tar.gz" \
-    && echo "${BNG_SHA256}  /tmp/bng.tgz" | sha256sum -c - \
+# BioNetGen, checked against its sha256 and tried five times, by the script
+# the bngsim image fetches it with (scripts/fetch-bionetgen.py, from the
+# repository's scripts/: --build-context scripts=scripts).
+# hadolint ignore=DL3022
+RUN --mount=type=bind,from=scripts,source=fetch-bionetgen.py,target=/tmp/fetch-bionetgen.py \
+    python /tmp/fetch-bionetgen.py "${BNG_VERSION}" "${BNG_SHA256}" /tmp/bng.tgz \
     && tar -xzf /tmp/bng.tgz -C /opt \
     && rm /tmp/bng.tgz \
     && test -x "/opt/BioNetGen-${BNG_VERSION}/bin/run_network" \

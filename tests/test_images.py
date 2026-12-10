@@ -29,7 +29,9 @@ def _arg(text: str, name: str) -> str:
 def test_the_base_is_pinned_to_an_exact_python_and_debian():
     """A floating tag would change the compiler and libm under a rerun."""
     assert re.fullmatch(r"3\.\d+\.\d+", _arg(BASE, "PYTHON_VERSION"))
-    assert "FROM python:${PYTHON_VERSION}-bookworm" in BASE
+    # By digest too: the tag is rebuilt as Debian's updates arrive.
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", _arg(BASE, "PYTHON_DIGEST"))
+    assert "FROM python:${PYTHON_VERSION}-bookworm@${PYTHON_DIGEST}" in BASE
 
 
 def test_uv_is_pinned_exactly():
@@ -45,8 +47,9 @@ def test_the_base_has_what_bngsim_s_build_needs(package):
 def test_bionetgen_is_pinned_and_checked():
     assert re.fullmatch(r"\d+\.\d+\.\d+", _arg(BNG, "BNG_VERSION"))
     assert re.fullmatch(r"[0-9a-f]{64}", _arg(BNG, "BNG_SHA256"))
-    assert 'sha256sum -c -' in BNG and "${BNG_SHA256}" in BNG
-    assert "BioNetGen-${BNG_VERSION}-linux.tar.gz" in BNG
+    # Fetched and checked by the one script the bngsim image uses too.
+    assert 'python /tmp/fetch-bionetgen.py "${BNG_VERSION}" "${BNG_SHA256}" /tmp/bng.tgz' in BNG
+    assert "curl" not in BNG
 
 
 def test_bngpath_is_absolute():
@@ -185,6 +188,10 @@ def test_each_image_names_its_source(name):
 def test_the_bngsim_image_pins_bngsim_python_and_bionetgen_as_the_others_do():
     assert re.fullmatch(r"\d+\.\d+\.\d+", _arg(RUN_IMAGE, "BNGSIM_VERSION"))
     assert _arg(RUN_IMAGE, "PYTHON_VERSION") == _arg(BASE, "PYTHON_VERSION")
+    # The slim image, by its own digest, in both stages.
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", _arg(RUN_IMAGE, "PYTHON_DIGEST"))
+    assert _arg(RUN_IMAGE, "PYTHON_DIGEST") != _arg(BASE, "PYTHON_DIGEST")
+    assert RUN_IMAGE.count("FROM python:${PYTHON_VERSION}-slim-bookworm@${PYTHON_DIGEST} AS ") == 2
     # The same BioNetGen, checked against the same sha256, as the BioNetGen test image.
     assert _arg(RUN_IMAGE, "BNG_VERSION") == _arg(BNG, "BNG_VERSION")
     assert _arg(RUN_IMAGE, "BNG_SHA256") == _arg(BNG, "BNG_SHA256")
@@ -192,7 +199,8 @@ def test_the_bngsim_image_pins_bngsim_python_and_bionetgen_as_the_others_do():
     fetch = (ROOT / "scripts" / "fetch-bionetgen.py").read_text(encoding="utf-8")
     assert "hashlib.sha256(data).hexdigest() != sha256" in fetch
     # Retried: a GitHub release download fails now and then (an expired link).
-    assert "for n in range(1, 6):" in fetch and "--retry 5" in BNG
+    assert "for n in range(1, 6):" in fetch
+    assert "BioNetGen-{version}-linux.tar.gz" in fetch
     m = re.search(r"^ENV BNGPATH=(\S+)$", RUN_IMAGE, re.M)
     assert m and m.group(1).startswith("/opt/")
 

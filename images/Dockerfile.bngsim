@@ -12,9 +12,14 @@
 #   python bngsim_docker.py build --kind bngsim                # bngsim-run:latest
 #   python bngsim_docker.py build --kind bngsim --arch arm64   # bngsim-run-arm64:latest
 ARG PYTHON_VERSION=3.12.16
+# The digest of python:3.12.16-slim-bookworm (the index, so both architectures):
+# the tag is rebuilt as Debian's updates arrive, and the digest is one build of
+# it. To take the updates in, set it to what this prints:
+#   docker buildx imagetools inspect python:3.12.16-slim-bookworm --format '{{.Manifest.Digest}}'
+ARG PYTHON_DIGEST=sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
 
 # ── wheels: bngsim and its extras, and BioNetGen ─────────────────────────────
-FROM python:${PYTHON_VERSION}-slim-bookworm AS wheels
+FROM python:${PYTHON_VERSION}-slim-bookworm@${PYTHON_DIGEST} AS wheels
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG BNGSIM_VERSION=0.19.0
 ARG ANTIMONY_VERSION=3.3.0
@@ -50,7 +55,7 @@ RUN --mount=type=bind,from=scripts,source=fetch-bionetgen.py,target=/tmp/fetch-b
 RUN mkdir -p /opt && tar -xzf /bng.tgz -C /opt && rm /bng.tgz
 
 # ── the image ────────────────────────────────────────────────────────────────
-FROM python:${PYTHON_VERSION}-slim-bookworm AS bngsim
+FROM python:${PYTHON_VERSION}-slim-bookworm@${PYTHON_DIGEST} AS bngsim
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 ARG BNGSIM_VERSION=0.19.0
 ARG BNG_VERSION=2.9.3

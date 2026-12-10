@@ -348,6 +348,18 @@ def test_the_container_hands_its_files_back():
     assert "trap 'chown -R \"$HOST_UID:$HOST_GID\" /src /out" in script
 
 
+def test_the_build_and_the_tests_run_as_an_ordinary_user():
+    """As on bngsim's CI: root is not stopped by a file's mode, so a test that expects a write to a
+    0444 file refused fails as root. Root stays to hand the files over, and back."""
+    script = (ROOT / "scripts" / "container-test.sh").read_text(encoding="utf-8")
+    drop = script.index('setpriv --reuid bngsim --regid bngsim --init-groups bash "$0" "$@"')
+    assert script.index("trap 'chown -R") < script.index("chown -R bngsim: /src /out") < drop < script.index("uv sync --frozen")
+    # An image built before it had the user is given one; and the way back to root.
+    assert "id bngsim >/dev/null 2>&1 || useradd" in script and "BNGSIM_TEST_AS_ROOT" in script
+    for name in ("Dockerfile", "Dockerfile.ubuntu"):
+        assert "RUN useradd --create-home --shell /bin/bash bngsim" in (bd.IMAGES / name).read_text(encoding="utf-8")
+
+
 def test_the_cache_s_count_is_read_from_the_build_log(tmp_path):
     assert bd.cache_line(tmp_path) is None
     (tmp_path / "build.log").write_text("Building\nccache: 0 of 212 compiles from the cache\nBuilt\n")
@@ -599,14 +611,16 @@ def test_an_image_built_before_a_script_changed_is_named(monkeypatch):
     assert len(warnings) == 1 and "older scripts/bngsim-test" in warnings[0]
 
 
-def test_every_image_but_bionetgen_s_is_given_the_scripts():
+def test_every_image_is_given_the_scripts():
     """The test images carry bngsim-test; the Debian and bngsim images build antimony with
-    build-antimony.sh on arm64."""
+    build-antimony.sh on arm64; the BioNetGen and bngsim images fetch BioNetGen with
+    fetch-bionetgen.py."""
     for kind in ("debian", "ubuntu", "bngsim", "bngsim-jupyter"):
         (cmd,) = bd.build_commands("arm64" if kind != "ubuntu" else "amd64", kind)
         assert cmd[cmd.index("--build-context") + 1] == f"scripts={bd.SCRIPTS}", kind
     base, bng = bd.build_commands("amd64", "bionetgen")
-    assert "--build-context" in base and "--build-context" not in bng  # BioNetGen's inherits them
+    for cmd in (base, bng):
+        assert cmd[cmd.index("--build-context") + 1] == f"scripts={bd.SCRIPTS}"
 
 
 def test_a_change_to_build_antimony_makes_the_debian_and_bngsim_images_stale(monkeypatch):

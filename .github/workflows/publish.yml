@@ -7,8 +7,8 @@ name: publish
 # Docker Hub shows), and is scanned for known vulnerabilities before it is
 # pushed (the run's summary has the report).
 # The test images:
-# when the Dockerfiles change on main, weekly from a freshly pulled base (the
-# distributions' security updates), and on demand. Each image is checked
+# when the Dockerfiles change on main, weekly with every layer built anew (on
+# the base each Dockerfile pins by digest), and on demand. Each image is checked
 # inside (tests/test_container.py) before it is pushed. Tags:
 #   debian, latest   amd64 + arm64        ubuntu, bionetgen   amd64
 #   <tag>-amd64 / <tag>-arm64             one architecture
@@ -21,7 +21,7 @@ on:
     # one to a Dockerfile is, not left for the weekly rebuild.
     paths: ["images/**", "scripts/**", ".github/workflows/publish.yml"]
   schedule:
-    - cron: "41 5 * * 1"  # weekly, before ci.yml's run: everything, from fresh bases
+    - cron: "41 5 * * 1"  # weekly, before ci.yml's run: everything, every layer anew
     - cron: "17 6 * * *"  # daily: a new bngsim release on PyPI, if not yet published
   workflow_dispatch:
     inputs:

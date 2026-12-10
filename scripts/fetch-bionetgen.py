@@ -1,6 +1,7 @@
 """Download BioNetGen's Linux release and check it against its sha256.
 
-Used by images/Dockerfile.bngsim: fetch-bionetgen.py VERSION SHA256 OUT.
+Used by images/Dockerfile.bngsim and images/Dockerfile.bionetgen:
+fetch-bionetgen.py VERSION SHA256 OUT.
 Tried five times: GitHub's release downloads fail now and then (an expired
 link, HTTP 618, stopped one build).
 """

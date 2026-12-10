@@ -5,8 +5,9 @@
 # each run copies a bngsim tree in and builds it from source with `uv sync`, so
 # the build is the container's own, not the host's.
 #
-# Everything is pinned to the versions the checks were first run with, so a
-# rebuild gives the same compiler and the same libm:
+# Everything is pinned to the versions the checks were first run with (the
+# base image by its digest), so a rebuild gives the same compiler and the same
+# libm:
 #   Debian 12 (bookworm), Python 3.12.16, gcc 12.2, CMake 3.25, Ninja 1.11,
 #   SuiteSparse 5.12 (KLU), ccache, uv 0.12.18, and on arm64 antimony 3.2.1
 #   (the version bngsim's uv.lock pins), built from source: PyPI has no Linux
@@ -15,7 +16,12 @@
 #   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest -f images/Dockerfile images
 #   docker build --platform linux/arm64 -t bngsim-linux-arm64:latest -f images/Dockerfile images
 ARG PYTHON_VERSION=3.12.16
-FROM python:${PYTHON_VERSION}-bookworm
+# The digest of python:3.12.16-bookworm (the index, so both architectures): the
+# tag is rebuilt as Debian's updates arrive, and the digest is one build of it.
+# To take the updates in, set it to what this prints:
+#   docker buildx imagetools inspect python:3.12.16-bookworm --format '{{.Manifest.Digest}}'
+ARG PYTHON_DIGEST=sha256:d1f53c761efb83cc3c238a8ee02e85384c7482f2b282fcbc817e5a38e3d55cd7
+FROM python:${PYTHON_VERSION}-bookworm@${PYTHON_DIGEST}
 
 ARG UV_VERSION=0.12.18
 ARG ANTIMONY_VERSION=3.2.1
@@ -56,6 +62,10 @@ RUN pip install --no-cache-dir "uv==${UV_VERSION}"
 ENV UV_LINK_MODE=copy \
     CMAKE_BUILD_PARALLEL_LEVEL=2 \
     SUNLOGGER_WARNING_FILENAME=/dev/null
+# The user a tree is built and tested as (container-test.sh): an ordinary one,
+# as on bngsim's CI, not root, which a file's mode does not stop.
+RUN useradd --create-home --shell /bin/bash bngsim
+
 # Where the image comes from, and what it is for: Docker Hub and other tools
 # read these (the OCI image annotations) to link the image to its source.
 LABEL org.opencontainers.image.source="https://github.com/Montana/bngsim-docker" \

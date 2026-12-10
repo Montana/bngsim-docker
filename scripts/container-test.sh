@@ -16,15 +16,34 @@
 #   BNGSIM_EXTRA  the extra `uv sync` installs (default test; the Ubuntu image
 #                 sets dev, as bngsim's CI does)
 #   HOST_UID, HOST_GID  the user and group to hand /src and /out back to
+#   BNGSIM_TEST_AS_ROOT  set, the build and the tests run as root, as they did
 # With a volume at /ccache, the build compiles through ccache, as CI's does,
 # and a later run of the same tree recompiles only what changed.
 set -euo pipefail
-# The container runs as root, so what it writes (the tree's .venv and build, the
-# logs) is root's. On a Linux host the caller then cannot delete it: hand it back
-# to the caller's user on the way out (HOST_UID, HOST_GID; the CLI sets both).
+# The container starts as root, so what it writes (the tree's .venv and build,
+# the logs) is not the caller's. On a Linux host the caller then cannot delete
+# it: hand it back to the caller's user on the way out (HOST_UID, HOST_GID; the
+# CLI sets both).
 if [ -n "${HOST_UID:-}" ]; then
     HOST_GID="${HOST_GID:-$HOST_UID}"
     trap 'chown -R "$HOST_UID:$HOST_GID" /src /out 2>/dev/null || true' EXIT
+fi
+# The build and the tests run as an ordinary user, bngsim, as they do on
+# bngsim's CI: root is not stopped by a file's mode, so a test that expects a
+# write to a 0444 file refused fails as root. Root stays only to give that user
+# /src, /out and the cache, and (the trap above) to hand the files back.
+# An image built before it had the user is given one here.
+if [ "$(id -u)" = 0 ] && [ -z "${BNGSIM_TEST_AS_ROOT:-}" ]; then
+    id bngsim >/dev/null 2>&1 || useradd --create-home --shell /bin/bash bngsim
+    mkdir -p /src /out
+    if chown -R bngsim: /src /out \
+        && { [ ! -d /ccache ] || [ "$(stat -c %U /ccache)" = bngsim ] || chown -R bngsim: /ccache; }; then
+        status=0
+        HOME=$(getent passwd bngsim | cut -d: -f6) USER=bngsim LOGNAME=bngsim \
+            setpriv --reuid bngsim --regid bngsim --init-groups bash "$0" "$@" || status=$?
+        exit "$status"
+    fi
+    echo "container-test.sh: /src, /out or /ccache cannot be given to the user bngsim; running as root" >&2
 fi
 WORKERS="${WORKERS:-3}"
 export CMAKE_BUILD_PARALLEL_LEVEL="${BUILD_JOBS:-${CMAKE_BUILD_PARALLEL_LEVEL:-2}}"

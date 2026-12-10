@@ -49,7 +49,7 @@ The image runs as an ordinary user, `bngsim` (uid 1000), not as root. On Linux, 
 | `0.19.0`, `0.19.0-jupyter` | one release, for good: pin this for a course or a paper |
 | `0.19.0-amd64`, `0.19.0-jupyter-arm64`, ... | one architecture |
 
-A new bngsim release on PyPI is published within a day (the publish job checks daily), and every image is rebuilt weekly from a freshly pulled base, for Debian's security fixes.
+A new bngsim release on PyPI is published within a day (the publish job checks daily), and every image is rebuilt weekly. The base images are pinned by digest, so a rebuild starts from the same Debian or Ubuntu each time; the base's own security fixes arrive when its digest is moved on in the Dockerfile.
 
 **What is inside, and how it was built.** Every image carries an SBOM (the list of every package in it, Debian's and Python's) and its build provenance (the commit and workflow that built it), attached when it is published; Docker Hub shows them, and so does
 
@@ -171,7 +171,7 @@ This is how a run goes when using `bngsim-docker`:
 | **ccache** | yes | yes | yes |
 | **BioNetGen** | no | no | 2.9.3, sha256-checked, absolute `BNGPATH` |
 | **Platforms** | `linux/amd64`, `linux/arm64` | `linux/amd64` | `linux/amd64` (BioNetGen ships x86-64 only) |
-| **Pinned by** | exact Python and Debian tags | the Ubuntu image's digest | the base, plus BioNetGen's sha256 |
+| **Pinned by** | exact Python and Debian tags, and the image's digest | the Ubuntu image's digest | the base, plus BioNetGen's sha256 |
 
 The versions are read from the built images; `tests/test_container.py` checks the ones that matter inside each.
 
@@ -230,7 +230,7 @@ The images are published at [`montanamendy/bngsim-linux`](https://hub.docker.com
 
 Each is also tagged per architecture (`debian-amd64`, `debian-arm64`, `ubuntu-amd64`, `bionetgen-amd64`), and with the day and commit it was built from (`debian-20261127-18dcf7e`): a fixed tag, to rerun a result on the very image it came from after `latest` has moved on.
 
-CI publishes them ([`publish.yml`](.github/workflows/publish.yml)): when the Dockerfiles change on main, weekly from a newly pulled base (`build --fresh`, so the distributions' security updates are in), and on demand. Each image is built on a native runner of its architecture, with an SBOM and its provenance, checked inside and scanned before it is pushed, and every tag is checked to name this repository as its source and to carry both attestations.
+CI publishes them ([`publish.yml`](.github/workflows/publish.yml)): when the Dockerfiles change on main, weekly with every layer built anew (`build --fresh`) on the base each Dockerfile pins by digest, and on demand. Each image is built on a native runner of its architecture, with an SBOM and its provenance, checked inside and scanned before it is pushed, and every tag is checked to name this repository as its source and to carry both attestations.
 
 ### In one command, with nothing else installed
 
@@ -339,7 +339,8 @@ The CLI and Compose both run [`scripts/container-test.sh`](scripts/container-tes
 | `WORKERS` | 3 | pytest-xdist workers |
 | `BUILD_JOBS` | 2 | compiles at once (`CMAKE_BUILD_PARALLEL_LEVEL`) |
 | `BNGSIM_EXTRA` | `test` (`dev` in the Ubuntu image) | the extra `uv sync` installs |
-| `HOST_UID`, `HOST_GID` | unset (the CLI sets them) | the container runs as root; on the way out it hands `/src` and `/out` back to this user, so the caller can delete them |
+| `HOST_UID`, `HOST_GID` | unset (the CLI sets them) | the container starts as root and builds and tests as an ordinary user, `bngsim`; on the way out it hands `/src` and `/out` back to this user, so the caller can delete them |
+| `BNGSIM_TEST_AS_ROOT` | unset | set, the build and the tests run as root, as they did before; the tests that expect a read-only file to refuse a write fail there |
 | `BNGSIM_TREE` | none | (Compose only) the tree to mount at `/tree` |
 
 ## Compose
@@ -397,8 +398,6 @@ A handful of tests fail in these containers on bngsim's main too. [`known-failur
 | `test_codegen_compile_reaping.py::test_a_compiler_that_cannot_be_started_raises_as_popen_did` | an amd64 image **emulated** (on an Apple Silicon host) | under x86-64 emulation `os.posix_spawnp` does not report a missing program (the child exits 127), so bngsim's compile supervisor raises no `FileNotFoundError`. The same glibc raises it natively: on the arm64 image and CI's x86 runners the test passes |
 | `test_codegen_toolchain_verdict.py::test_a_missing_compiler_is_a_verdict_said_once` | the same | the same cause: the refusal reads "the C toolchain cannot build a codegen library", not "C compiler not found" |
 | `test_run_tests_sh.py::test_the_script_itself_runs_walk_up_dependent_tests_green` | Debian, BioNetGen | the optional extras are not installed (jax, diffrax, roadrunner, vivarium-core); it passes on the Ubuntu image, which installs the `dev` extra |
-| `test_cli_deadline.py::test_out_that_is_not_writable_is_refused_and_kept` | every image | the container runs the tests as root, which a file's mode does not stop: the write to a `0444` file that the test expects refused succeeds. It passes as an ordinary user, as on bngsim's CI |
-| `test_cli_deadline.py::test_a_copy_refused_for_permission_is_refused_not_renamed_over` | the same | the same cause: root's copy over a `0444` file raises no `PermissionError` |
 
 Measured on bngsim main: the Debian image, 4 failed and 79 passed on these files and a few others (the full suite, in the image `linux_check.py` ran before this repository: the same 4 failed, 19,932 passed); the Ubuntu image, 4 failed and 88 passed before its RoadRunner fix, then that file 22 passed. A fourth, `test_vendor_script_git_cwd.py`, failed in every image because the tree is copied without `.git`; the script now makes the copy a Git checkout before the build, committing exactly the files the host's checkout tracks (the CLI lists them), so the build stamps a commit and the tests that ask git what is tracked read what they do on the host. A tree from no checkout is left without `.git`, and those tests skip.
 
@@ -419,7 +418,7 @@ In an image it does not name, its failure is the tree's. `test` also says when a
 | `Killed signal terminated program cc1plus` | ExprTk's translation unit (`src/expression.cpp`) alone takes several GB; three at once overran Docker Desktop's default 8 GB VM | keep `--build-jobs 2`; raise it only with the VM's memory, and run one bngsim build at a time |
 | BNG2.pl tests fail when run from another directory | a relative `BNGPATH` | the BioNetGen image sets an absolute one; keep it absolute if you override it |
 | RoadRunner: `libpython3.12.so.1.0: cannot open shared object file` | uv's Python is not on the loader path, and bngsim's fix (`ci/libpython_on_loader_path.sh`) writes to `$GITHUB_ENV`, which only GitHub Actions reads | fixed: the script gives it one and reads `LD_LIBRARY_PATH` back |
-| `PermissionError` deleting the scratch copy (Linux host) | the container runs as root, so the `.venv` it built is root's | fixed: the CLI passes `HOST_UID`/`HOST_GID` and the script hands its files back; with Compose, pass them yourself |
+| `PermissionError` deleting the scratch copy (Linux host) | the container builds as its own user, so the `.venv` it built is not the caller's | fixed: the CLI passes `HOST_UID`/`HOST_GID` and the script hands its files back; with Compose, pass them yourself |
 | `no bngsim tree at /tree (set BNGSIM_TREE)` | Compose run without `BNGSIM_TREE` | `BNGSIM_TREE=~/work/bngsim docker compose run --rm suite` |
 | `no pytest summary (see build.log)` | the build failed before pytest started | read `--out/build.log`; its last 50 lines are printed too |
 | `arm64: installing without antimony` in `build.log` | the arm64 image predates its antimony build (antimony has no Linux aarch64 wheel) | rebuild it: `python bngsim_docker.py build --arch arm64`, or pull `montanamendy/bngsim-linux:test` again |

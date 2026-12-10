@@ -65,6 +65,8 @@ services:
     build:
       context: images
       dockerfile: Dockerfile.bionetgen
+      additional_contexts:
+        scripts: ./scripts
       args:
         BASE: bngsim-linux-amd64:latest
     profiles: ["build"]

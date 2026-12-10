@@ -125,9 +125,9 @@ def ccache_volume(arch: str, kind: str) -> str:
 def build_commands(arch: str, kind: str, fresh: bool = False,
                    bngsim_version: str | None = None, attest: bool = False) -> list[list[str]]:
     """The docker builds for an image: BioNetGen's is built on the Debian one.
-    `fresh` rebuilds every layer from a newly pulled base (Debian's or Ubuntu's
-    security updates); BioNetGen's base is the local Debian image, built just
-    before, so it is not pulled. `bngsim_version` picks the release the bngsim
+    `fresh` rebuilds every layer, on the base the Dockerfile pins by digest (so
+    the packages a layer installs are the archive's newest); BioNetGen's base is
+    the local Debian image, built just before, so it is not pulled. `bngsim_version` picks the release the bngsim
     image installs (default: the Dockerfile's). `attest` records an SBOM and the
     build's provenance with the image (the publish job; Docker needs its
     containerd image store for that)."""
@@ -142,8 +142,9 @@ def build_commands(arch: str, kind: str, fresh: bool = False,
         if attest:
             new += ["--sbom=true", "--provenance=mode=max"]
         # The test images carry the repository's scripts (bngsim-test, container-test.sh),
-        # and the Debian and bngsim images build antimony with one on arm64.
-        scripts = ["--build-context", f"scripts={SCRIPTS}"] if k != "bionetgen" else []
+        # the Debian and bngsim images build antimony with one on arm64, and the
+        # BioNetGen and bngsim images fetch BioNetGen with one.
+        scripts = ["--build-context", f"scripts={SCRIPTS}"]
         return ["docker", "build", "--platform", f"linux/{arch}", "-t", image_name(arch, k),
                 "-f", str(IMAGES / DOCKERFILE[k]), *scripts, *new, *extra, str(IMAGES)]
 
@@ -435,7 +436,7 @@ def copy_tree(src: Path, dest: Path, *, dry: bool) -> None:
 
 def owner_env() -> list[str]:
     """The caller's user and group, for the container to hand its files back to:
-    it runs as root, and on a Linux host what root wrote into the copy (the
+    it builds as its own user, and on a Linux host what that wrote into the copy (the
     tree's .venv) could not be deleted by the caller afterwards."""
     if not hasattr(os, "getuid"):
         return []
@@ -969,7 +970,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("build", parents=[common], help="build an image")
     p.add_argument("--fresh", action="store_true",
-                   help="pull the base image again and build every layer anew (picks up security updates)")
+                   help="build every layer anew, on the base the Dockerfile pins by digest")
     p.add_argument("--bngsim-version",
                    help="with --kind bngsim or bngsim-jupyter: the bngsim release to install (default: the Dockerfile's)")
     p.add_argument("--attest", action="store_true",
