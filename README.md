@@ -1,4 +1,4 @@
-<img width="1870" height="841" alt="76b6a44b-fce6-43ba-9d2c-8878dd0c587e" src="https://github.com/user-attachments/assets/a793c0f9-419d-45c5-ae11-1db924514c2c" />
+<img width="920" height="250" alt="bngsim-docker-card svg" src="https://github.com/user-attachments/assets/7c1895fc-6c6d-4b5c-ab48-a2996ecfe862" />
 
 # bngsim-docker
 
