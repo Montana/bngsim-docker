@@ -13,8 +13,11 @@
 #   (the version bngsim's uv.lock pins), built from source: PyPI has no Linux
 #   aarch64 wheel for it.
 #
-#   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest -f images/Dockerfile images
-#   docker build --platform linux/arm64 -t bngsim-linux-arm64:latest -f images/Dockerfile images
+# (the scripts it copies in are a named build context; the CLI's build passes it)
+#   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest \
+#       --build-context scripts=scripts -f images/Dockerfile images
+#   docker build --platform linux/arm64 -t bngsim-linux-arm64:latest \
+#       --build-context scripts=scripts -f images/Dockerfile images
 ARG PYTHON_VERSION=3.12.16
 # The digest of python:3.12.16-bookworm (the index, so both architectures): the
 # tag is rebuilt as Debian's updates arrive, and the digest is one build of it.

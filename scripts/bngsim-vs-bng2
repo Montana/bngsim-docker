@@ -14,8 +14,8 @@ A value agrees where |bngsim - BNG2.pl| <= rtol * max(|BNG2.pl|, floor), the
 floor being 1e-9 of that observable's largest value, so that a value near zero
 is judged on the observable's own scale.
 
-Exit status: 0 where every compared value agrees, 1 where one does not, 2 where
-a run could not be made (BNG2.pl's simulate needs the x86-64 run_network that
+Exit status: 0 where every compared value agrees (or there was none to compare,
+which the last line says), 1 where one does not, 2 where a run could not be made (BNG2.pl's simulate needs the x86-64 run_network that
 BioNetGen ships: on arm64, run the linux/amd64 image).
 """
 
@@ -174,6 +174,7 @@ def main() -> int:
                     "rtol": a.rtol,
                     "bngsim": bngsim.__version__,
                     "runs": report,
+                    "compared": sum(len(entry.get("observables", ())) for entry in report),
                     "agree": not failed,
                 }
             )
@@ -193,7 +194,14 @@ def main() -> int:
                     f"    {o['observable']:<16} BNG2.pl {o['bng2']:<14.8g} bngsim {o['bngsim']:<14.8g} "
                     f"max rel diff {o['max_rel_diff']:.2e}  {mark}"
                 )
-        print("all compared values agree" if not failed else "some values differ")
+        compared = sum(len(entry.get("observables", ())) for entry in report)
+        print(
+            "some values differ"
+            if failed
+            else "all compared values agree"
+            if compared
+            else "nothing was compared: the file has no ODE simulate whose .gdat could be read"
+        )
     shutil.rmtree(work, ignore_errors=True)
     return 1 if failed else 0
 

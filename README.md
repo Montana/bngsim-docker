@@ -244,7 +244,7 @@ docker run --rm montanamendy/bngsim-linux:ubuntu bngsim-test --pr 1774          
 docker run --rm -v ~/work/bngsim:/tree:ro montanamendy/bngsim-linux:test bngsim-test  # your own checkout
 ```
 
-The first build compiles bngsim (10 to 20 minutes on a laptop). A volume at `/ccache` keeps the compiles, so the next run takes about half a minute: add `-v bngsim-ccache:/ccache`. A merge that conflicts stops the run and names the files. `bngsim-test --help` lists the rest.
+The first build compiles bngsim (10 to 20 minutes on a laptop). A volume at `/ccache` keeps the compiles, so the next run takes about half a minute: add `-v bngsim-ccache:/ccache`. A merge that conflicts stops the run and names the files. The exit status is pytest's: 0 where every test passed, 1 where one failed, so the command can gate a script. `bngsim-test --help` lists the rest.
 
 The CLI below does more: it sorts failures against main (`compare`) and against the standing ones, keeps a cache per image for you, and tests a tree merged with main.
 
@@ -280,11 +280,11 @@ The staleness check works on these too: each image carries the Dockerfiles it wa
 | `bng2` | runs BNG2.pl 2.9.3 on a `.bngl` in the BioNetGen image, from the model's own directory (BNG2.pl reads a relative path, such as `readFile`'s, from where it runs): the model's git checkout (or its directory, or `--root`) mounted read-only, the files BNG2.pl writes and its log (`<model>.bng2.log`) in `--out` (default `bng2-out/<model>`); `--args` passes more arguments | BNG2.pl's |
 | `clean` | lists the cache volumes and images this tool makes, with their sizes, and removes the caches (`--images`: the images too). Volumes and images of other names are left alone | 1 if Docker refuses one, such as a volume a running container uses |
 
-Flags shared by every command but `clean` (which takes only `--images` and `--dry-run`):
+Flags shared by every command but `bng2` and `clean` (which take `--dry-run` and their own):
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--kind` | `debian` | `debian`, `ubuntu` or `bionetgen` |
+| `--kind` | `debian` | `debian`, `ubuntu` or `bionetgen`, the images a tree is tested in; for `build` and `probe` also `bngsim` and `bngsim-jupyter`, the images that [run bngsim](#run-bngsim) |
 | `--arch` | `amd64` | `amd64` or `arm64` |
 | `--dry-run` | off | print each command; run none |
 
@@ -301,7 +301,7 @@ And by `test` and `compare`:
 | `--memory` | `10g` | the container's memory limit |
 | `--no-ccache` | off | build without the compiler cache |
 | `--out` | `docker-check/` | where `build.log`, `pytest.log` and `docker.log` go (`compare`: `branch/` and `main/` under it) |
-| `--timeout` | 5400 | seconds for each run |
+| `--timeout` | 5400 | seconds for each run; one that outlasts it is stopped, container and all, and the command exits 1 (so does Ctrl-C) |
 | `--image` | the `--kind` / `--arch` image | run another tag, such as `:candidate` |
 | `--known` | `known-failures.txt` | (`test` only) the standing failures |
 | `--fail-on-stale` | off | (`test` only) exit 1 when a standing failure passed, so the list is kept true |
@@ -364,7 +364,7 @@ BNGSIM_TREE=~/work/bngsim docker compose run --rm shell
 | `suite-bionetgen` | `bngsim-linux-bionetgen` | the same, with BNG2.pl |
 | `shell` | `bngsim-linux-amd64` | a shell, the tree copied to `/src` |
 
-Logs go to `./out`. Compose does not sort failures; use the CLI's `test` or `compare` for that.
+Logs go to `./out`, and a `suite` run exits with pytest's status. Compose does not sort failures; use the CLI's `test` or `compare` for that.
 
 ## The compiler cache
 
@@ -396,7 +396,8 @@ A handful of tests fail in these containers on bngsim's main too. [`known-failur
 | Test | Fails in | Why it fails there |
 |---|---|---|
 | `test_codegen_compile_reaping.py::test_a_compiler_that_cannot_be_started_raises_as_popen_did` | an amd64 image **emulated** (on an Apple Silicon host) | under x86-64 emulation `os.posix_spawnp` does not report a missing program (the child exits 127), so bngsim's compile supervisor raises no `FileNotFoundError`. The same glibc raises it natively: on the arm64 image and CI's x86 runners the test passes |
-| `test_codegen_toolchain_verdict.py::test_a_missing_compiler_is_a_verdict_said_once` | the same | the same cause: the refusal reads "the C toolchain cannot build a codegen library", not "C compiler not found" |
+| `test_codegen_toolchain_verdict.py::test_a_compiler_that_cannot_start_is_a_verdict_said_once` (`[by-path]`, `[on-path]`) | the same | the same cause: a program that cannot start raises no `FileNotFoundError`, so the toolchain verdict reads it as a build failure |
+| `test_codegen_toolchain_verdict.py::test_a_relative_cc_a_sharded_build_cannot_find_refuses_no_other_model` (`[relative-cc]`, `[relative-path-entry]`) | the same | the same cause |
 | `test_run_tests_sh.py::test_the_script_itself_runs_walk_up_dependent_tests_green` | Debian, BioNetGen | the optional extras are not installed (jax, diffrax, roadrunner, vivarium-core); it passes on the Ubuntu image, which installs the `dev` extra |
 
 Measured on bngsim main: the Debian image, 4 failed and 79 passed on these files and a few others (the full suite, in the image `linux_check.py` ran before this repository: the same 4 failed, 19,932 passed); the Ubuntu image, 4 failed and 88 passed before its RoadRunner fix, then that file 22 passed. A fourth, `test_vendor_script_git_cwd.py`, failed in every image because the tree is copied without `.git`; the script now makes the copy a Git checkout before the build, committing exactly the files the host's checkout tracks (the CLI lists them), so the build stamps a commit and the tests that ask git what is tracked read what they do on the host. A tree from no checkout is left without `.git`, and those tests skip.
@@ -433,13 +434,17 @@ In an image it does not name, its failure is the tree's. `test` also says when a
 | [`bngsim_docker.py`](bngsim_docker.py) | the CLI (standard library only) |
 | [`scripts/container-test.sh`](scripts/container-test.sh) | what runs in the container: copy, build, test; shared by the CLI and Compose |
 | [`scripts/build-antimony.sh`](scripts/build-antimony.sh) | builds antimony from source for arm64, where PyPI has no wheel; the Debian and bngsim images run it |
+| [`scripts/bngsim-test`](scripts/bngsim-test) | in the test images: fetch bngsim from GitHub, build it, run its tests, in one command |
+| [`scripts/bng2`](scripts/bng2), [`scripts/bngsim-vs-bng2`](scripts/bngsim-vs-bng2) | in the bngsim images: BNG2.pl, and a model through BNG2.pl and bngsim, compared |
+| [`scripts/fetch-bionetgen.py`](scripts/fetch-bionetgen.py) | downloads BioNetGen's release for the images that carry it, checked against its sha256 |
 | [`scripts/scan-image.sh`](scripts/scan-image.sh) | scans an image with Trivy and writes the report the publish job shows |
-| [`images/examples/lessons`](images/examples/lessons) | four lessons for a class, each a notebook and its BNGL model |
-| [`images/`](images) | the three Dockerfiles |
+| [`images/`](images) | the four Dockerfiles: the three test images, and `Dockerfile.bngsim` for the bngsim and jupyter images |
+| [`images/examples`](images/examples) | what the bngsim images carry in `/examples`: `run.py`, the tour, and four lessons for a class, each a notebook and its BNGL model |
+| [`binder/Dockerfile`](binder/Dockerfile) | what mybinder.org builds for the browser link, on the jupyter image |
 | [`compose.yaml`](compose.yaml) | build and run services, and the named cache volumes |
 | [`known-failures.txt`](known-failures.txt) | the standing failures, each with its reason |
 | [`tests/`](tests) | the repository's own tests |
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | CI |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml), [`publish.yml`](.github/workflows/publish.yml) | CI, and the job that publishes the images |
 
 ## Tests and CI
 
@@ -457,13 +462,14 @@ BNGSIM_DOCKER_IMAGE=bngsim-linux-bionetgen:latest python -m pytest -q tests/test
 | `tests/test_checkout.py` | `--pr` and `--merge-main` against real git repositories (a stand-in remote with a pull request's ref, and a clone): the merge, a conflict, the worktree removed even when the run fails, the tree's refs left alone; and `bng2`'s command | git |
 | `tests/test_images.py` | every version pinned exactly; BioNetGen's sha256; `BNGPATH` absolute; the Ubuntu image set up as CI; Compose naming the images and volumes the CLI uses | Docker Compose, for the Compose checks |
 | `tests/test_container.py` | inside a built image: the architecture, the pinned Python and uv, the toolchain, ccache, KLU, the script's refusal of a missing tree, and BNG2.pl, run_network and NFsim | a built image |
+| `tests/test_bngsim_image.py` | inside the bngsim and jupyter images: BNGL, SBML and Antimony models against their exact solutions, an SSA run with its seed, a model compiled by the image's user and by another, the examples, the tour and the lessons, `bng2` and `bngsim-vs-bng2` | the built images (`BNGSIM_RUN_IMAGE`, `BNGSIM_JUPYTER_IMAGE`) |
 
 | CI job | Runs on | Does |
 |---|---|---|
 | tests and lint | ubuntu-latest | the tests above, ruff, shellcheck, hadolint |
-| build the images, check inside them | ubuntu-latest | builds the Debian, Ubuntu and BioNetGen images and runs `test_container.py` in each |
+| build the images, check inside them | ubuntu-latest | builds the Debian, Ubuntu and BioNetGen images and runs `test_container.py` in each; builds the bngsim and jupyter images and runs `test_bngsim_image.py` |
 | bngsim main, the whole suite (weekly) | ubuntu-latest | weekly and on demand: all of bngsim's suite on main in the Debian image, on native x86-64, with `--fail-on-stale`, so a new failure or a standing one that passed fails the job |
-| the arm64 image | ubuntu-24.04-arm | builds the arm64 image and checks inside it |
+| the arm64 image | ubuntu-24.04-arm | builds the arm64 Debian, bngsim and jupyter images and checks inside them |
 | publish (`publish.yml`) | ubuntu-latest, ubuntu-24.04-arm | on a Dockerfile change on main, weekly (`--fresh`), daily for a new bngsim release, and on demand (a release named in `bngsim_version` too): builds with an SBOM and provenance (`--attest`), checks inside, scans, pushes to Docker Hub, makes the multi-architecture, series and fixed tags, and checks every tag's source label and attestations |
 | bngsim main, built and tested in the image | ubuntu-latest | builds bngsim's main through the CLI and runs a few of its test files; also weekly, as main moves |
 

@@ -268,8 +268,19 @@ def test_a_run_that_collects_nothing_says_so():
     script = (ROOT / "scripts" / "container-test.sh").read_text(encoding="utf-8")
     assert "if grep -q 'no tests ran' /out/pytest.log; then" in script
     assert script.index("-m pytest") < script.index("no tests ran: check the test paths")
-    # Before the summary's grep, which finds nothing then and, under pipefail, ends the script.
     assert script.index("no tests ran: check the test paths") < script.index("grep -E '^FAILED|^ERROR")
+
+
+def test_the_script_exits_with_pytest_s_status():
+    """So `bngsim-test` and Compose, which have no CLI to read the logs, say whether the tests
+    passed: the script once ended `|| true`, and a run with failures exited 0."""
+    script = (ROOT / "scripts" / "container-test.sh").read_text(encoding="utf-8")
+    run = script.index('"$@" > /out/pytest.log 2>&1 || status=$?')
+    # The summary's grep finds nothing in a run that collected nothing: it must not end the script.
+    assert run < script.index("| tail -40 || true") < script.rindex('exit "$status"')
+    assert script.rstrip().endswith('exit "$status"')
+    # The user the tests run as is a child of the root shell, which passes its status on.
+    assert 'bash "$0" "$@" || status=$?\n        exit "$status"' in script
 
 
 # ── the lessons, the image's user, attestations, scans, version tags ──────────

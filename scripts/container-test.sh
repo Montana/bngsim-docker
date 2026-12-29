@@ -8,7 +8,8 @@
 # container's own and nothing is written back to the host. If /src already
 # holds a tree (the CLI copies one there), it is used as it is. The logs go to
 # /out: build.log (uv sync) and pytest.log; the summary and the failures are
-# printed.
+# printed. The exit status is pytest's: 0 where every test passed, 1 where one
+# failed (2 where no tree is given, 1 where the build fails).
 #
 # Settings, from the environment:
 #   WORKERS       pytest-xdist's workers (default 3)
@@ -133,12 +134,15 @@ if [ -f ci/libpython_on_loader_path.sh ]; then
     rm -f "$GITHUB_ENV"
 fi
 .venv/bin/python -c "import bngsim, platform; print(bngsim.__version__, platform.machine(), platform.libc_ver())"
+status=0
 # -rfEp: the failed, errored and passed ids (junit.xml: each failure's message), so the CLI can say which standing
 # failure passed.
-.venv/bin/python -m pytest -q -p no:cacheprovider -n "$WORKERS" -rfEp --junitxml=/out/junit.xml "$@" > /out/pytest.log 2>&1 || true
+.venv/bin/python -m pytest -q -p no:cacheprovider -n "$WORKERS" -rfEp --junitxml=/out/junit.xml "$@" > /out/pytest.log 2>&1 || status=$?
 # Under xdist a path that names no file collects nothing, and says only this.
-# (Before the summary: with nothing to show, its grep ends the script.)
 if grep -q 'no tests ran' /out/pytest.log; then
     echo "no tests ran: check the test paths ($*) name files in the tree" >&2
 fi
-grep -E '^FAILED|^ERROR|[0-9]+ (passed|failed)' /out/pytest.log | tail -40
+grep -E '^FAILED|^ERROR|[0-9]+ (passed|failed|errors?)' /out/pytest.log | tail -40 || true
+# pytest's own status, so `bngsim-test` and Compose say whether the tests passed
+# (the CLI reads the logs, not this).
+exit "$status"

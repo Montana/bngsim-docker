@@ -19,11 +19,13 @@ bngsim tree's tests in one.
     python bngsim_docker.py clean                       # remove the compiler caches
     python bngsim_docker.py clean --images              # and the images
 
-Three images (`--kind`):
+Three images a tree is tested in (`--kind`):
 - debian (default): Debian 12, the image bngsim-preflights' linux_check runs;
 - ubuntu: Ubuntu 26.04 set up as bngsim's CI sets up ubuntu-latest (Python 3.12
   from uv, KLU built from source, the dev extra);
 - bionetgen: the Debian image with BioNetGen 2.9.3, so the BNG2.pl tests run.
+And two that run a bngsim release, which `build` builds too: bngsim (the
+release from PyPI, with BioNetGen) and bngsim-jupyter (the same, with JupyterLab).
 
 `test` copies the tree into a scratch directory (without `.venv`, `build`,
 `.git`, logs and caches, so the container builds its own), builds it there with
@@ -79,6 +81,7 @@ import json
 import os
 import platform as host_platform
 import re
+import secrets
 import shlex
 import shutil
 import subprocess
@@ -195,7 +198,9 @@ def parse(output: str) -> Run:
     run made with `-rfEp`, which lists each by id."""
     failed = [test_id(m.group(1)) for m in re.finditer(r"^(?:FAILED|ERROR) (.+)$", output, re.M)]
     passed = [test_id(m.group(1)) for m in re.finditer(r"^PASSED (.+)$", output, re.M)]
-    rows = [ln.strip("= ") for ln in output.splitlines() if re.search(r"\d+ (passed|failed)", ln)]
+    # "2 errors in 1.20s" is a summary too: a run whose every file failed to
+    # collect finished, and its errors are failures to sort, not a build to read.
+    rows = [ln.strip("= ") for ln in output.splitlines() if re.search(r"\d+ (passed|failed|errors?)\b", ln)]
     return Run(rows[-1] if rows else "", list(dict.fromkeys(failed)), list(dict.fromkeys(passed)))
 
 
@@ -443,9 +448,45 @@ def owner_env() -> list[str]:
     return ["-e", f"HOST_UID={os.getuid()}", "-e", f"HOST_GID={os.getgid()}"]
 
 
+def container_name() -> str:
+    """A name of this run's own, to stop its container by."""
+    return f"bngsim-docker-{os.getpid()}-{secrets.token_hex(3)}"
+
+
+def stop_container(name: str) -> None:
+    """Stop the container `name`, if it still runs. On a Linux host its files are
+    handed back to the caller first, as the script it ran would have on its own
+    way out: the scratch copy could not be deleted otherwise."""
+    print(f"+ docker kill {name}", flush=True)
+    try:
+        if host_platform.system() == "Linux" and hasattr(os, "getuid"):
+            subprocess.run(["docker", "exec", "--user", "0", name, "sh", "-c",
+                            f"chown -R {os.getuid()}:{os.getgid()} /src /out 2>/dev/null; true"],
+                           capture_output=True, timeout=120)
+        subprocess.run(["docker", "kill", name], capture_output=True, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def run_container(cmd: list[str], name: str, *, dry: bool, timeout: float | None,
+                  capture: bool = True) -> subprocess.CompletedProcess:
+    """`cmd`, a `docker run --name name`. A run that outlasts `timeout`, or that
+    Ctrl-C ends, ends only the docker client: the container would run on, holding
+    its memory and building in a copy that is deleted under it. So it is stopped."""
+    try:
+        return sh(cmd, dry=dry, timeout=timeout, capture=capture)
+    except subprocess.TimeoutExpired:
+        stop_container(name)
+        raise SystemExit(f"no result in {timeout:g} seconds (--timeout): the container was stopped") from None
+    except KeyboardInterrupt:
+        stop_container(name)
+        raise
+
+
 def run_command(tree: Path, out: Path, image: str, arch: str, script: str, memory: str,
-                ccache: str | None = None) -> list[str]:
+                ccache: str | None = None, name: str | None = None) -> list[str]:
     cmd = ["docker", "run", "--rm", "--platform", f"linux/{arch}", "--memory", memory, *owner_env(),
+           *(["--name", name] if name else []),
            "-v", f"{tree}:/src", "-v", f"{out}:/out", "-v", f"{ROOT / 'scripts'}:/scripts:ro"]
     if ccache:
         cmd += ["-v", f"{ccache}:/ccache"]
@@ -676,7 +717,8 @@ def bng2_root(model: Path, root: Path | None) -> Path:
     return top if top is not None and model.is_relative_to(top) else model.parent
 
 
-def bng2_command(model: Path, root: Path, out: Path, image: str, args: list[str]) -> list[str]:
+def bng2_command(model: Path, root: Path, out: Path, image: str, args: list[str],
+                 name: str | None = None) -> list[str]:
     """BNG2.pl on `model`, run from its own directory: `root` (which holds it)
     mounted read-only at /model, its output and its log written to `out`, handed
     back to the caller's user."""
@@ -689,7 +731,7 @@ def bng2_command(model: Path, root: Path, out: Path, image: str, args: list[str]
               "exit $rc")
     script = re.sub(" +", " ", script)
     return ["docker", "run", "--rm", "--platform", "linux/amd64", *owner_env(),
-            "-v", f"{root}:/model:ro", "-v", f"{out}:/out", image, "bash", "-c", script]
+            *(["--name", name] if name else []), "-v", f"{root}:/model:ro", "-v", f"{out}:/out", image, "bash", "-c", script]
 
 
 def cmd_bng2(a: argparse.Namespace) -> int:
@@ -704,8 +746,9 @@ def cmd_bng2(a: argparse.Namespace) -> int:
     if not a.dry_run:
         out.mkdir(parents=True, exist_ok=True)
     print(f"mounting {root} read-only; BNG2.pl runs in the model's directory", flush=True)
-    r = sh(bng2_command(model, root, out, image, shlex.split(a.args)), dry=a.dry_run, capture=False,
-           timeout=a.timeout)
+    name = container_name()
+    r = run_container(bng2_command(model, root, out, image, shlex.split(a.args), name), name,
+                      dry=a.dry_run, capture=False, timeout=a.timeout)
     if not a.dry_run:
         files = sorted(p.name for p in out.iterdir() if p.is_file())
         print(f"BNG2.pl exited {r.returncode}; in {out}: {', '.join(files) or 'nothing'}")
@@ -759,8 +802,9 @@ def run_tree(tree: Path, out: Path, tests: list[str], w: Where) -> Run:
         copy = Path(scratch) / "src"
         copy_tree(tree, copy, dry=w.dry)
         script = container_script(tests, w.workers, w.build_jobs)
-        r = sh(run_command(copy, out.resolve(), w.image, w.arch, script, w.memory, w.ccache),
-               dry=w.dry, timeout=w.timeout)
+        name = container_name()
+        r = run_container(run_command(copy, out.resolve(), w.image, w.arch, script, w.memory, w.ccache, name),
+                          name, dry=w.dry, timeout=w.timeout)
     if w.dry:
         return Run("dry run")
     log = out / "pytest.log"
@@ -905,7 +949,6 @@ def _compare(a: argparse.Namespace) -> int:
     lines.append("failures that are the branch's" if only else "every failure fails on main too")
     _report(a.out, lines)
     return 1 if only else 0
-
 
 
 def made_here() -> tuple[set[str], set[str]]:

@@ -16,7 +16,8 @@
 # Pinned: ubuntu:26.04 by digest (gcc 15.2, CMake 4.2, Ninja 1.13, ccache 4.12
 # from its archive), uv 0.12.18, CPython 3.12 installed into the image.
 #
-#   docker build --platform linux/amd64 -t bngsim-linux-ubuntu:latest -f images/Dockerfile.ubuntu images
+#   docker build --platform linux/amd64 -t bngsim-linux-ubuntu:latest \
+#       --build-context scripts=scripts -f images/Dockerfile.ubuntu images
 ARG UBUNTU=26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
 ARG UV_VERSION=0.12.18
 

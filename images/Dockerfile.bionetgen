@@ -5,7 +5,8 @@
 #
 # x86-64 only: BioNetGen's Linux release ships x86-64 binaries.
 #
-#   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest -f images/Dockerfile images
+#   docker build --platform linux/amd64 -t bngsim-linux-amd64:latest \
+#       --build-context scripts=scripts -f images/Dockerfile images
 #   docker build --platform linux/amd64 -t bngsim-linux-bionetgen:latest \
 #       --build-context scripts=scripts -f images/Dockerfile.bionetgen images
 ARG BASE=bngsim-linux-amd64:latest

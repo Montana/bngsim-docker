@@ -98,6 +98,49 @@ def test_a_run_with_no_summary_reads_as_unfinished():
     assert bd.parse("collecting ...\nKilled\n").summary == ""
 
 
+def test_a_run_of_errors_only_finished():
+    """Every file failing to collect prints "N errors in", with no passed or failed: read as no
+    summary, `test` said to see build.log and `compare` stopped before its rerun on main."""
+    run = bd.parse("ERROR python/tests/test_a.py\nERROR python/tests/test_b.py - ImportError\n"
+                   "2 errors in 1.20s\n")
+    assert run.summary == "2 errors in 1.20s"
+    assert run.failed == ["python/tests/test_a.py", "python/tests/test_b.py"]
+    assert bd.parse("= 1 error in 0.52s =\n").summary == "1 error in 0.52s"
+
+
+def test_a_run_that_outlasts_its_timeout_has_its_container_stopped(monkeypatch):
+    """subprocess's timeout ends the docker client, not the container: it ran on, with its memory,
+    in a copy deleted under it. The container is named, and stopped by that name."""
+    stopped = []
+    monkeypatch.setattr(bd, "stop_container", stopped.append)
+
+    def late(cmd, **k):
+        raise bd.subprocess.TimeoutExpired(cmd, k["timeout"])
+
+    monkeypatch.setattr(bd, "sh", late)
+    name = bd.container_name()
+    cmd = bd.run_command(Path("/tmp/copy"), Path("/tmp/out"), "img:latest", "amd64", "S", "10g", None, name)
+    assert cmd[cmd.index("--name") + 1] == name and name != bd.container_name()
+    with pytest.raises(SystemExit, match=r"no result in 5 seconds \(--timeout\): the container was stopped"):
+        bd.run_container(cmd, name, dry=False, timeout=5)
+    assert stopped == [name]
+
+    def interrupted(cmd, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bd, "sh", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        bd.run_container(cmd, name, dry=False, timeout=5)
+    assert stopped == [name, name]
+
+
+def test_test_and_bng2_name_the_container_they_run(capsys, tmp_path):
+    bd.main(["test", "--tree", str(tmp_path), "--dry-run"])
+    bd.main(["bng2", str(tmp_path / "m.bngl"), "--out", str(tmp_path / "o"), "--dry-run"])
+    runs = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("+ docker run") and "uname" not in ln]
+    assert len(runs) == 2 and all(" --name bngsim-docker-" in ln for ln in runs)
+
+
 def test_standing_failures_are_told_from_the_tree_s(tmp_path):
     known = tmp_path / "known.txt"
     known.write_text("# a comment line\npython/tests/test_a.py::test_two  # the container's\n\n")
