@@ -190,6 +190,44 @@ def test_each_lesson_runs_and_agrees_with_its_answers(lesson):
         assert abs(float(got) - float(want)) <= 1e-3 * float(want), (want, got)
 
 
+def test_the_curated_models_run_and_agree_with_bionetgen_s_reference():
+    """/examples/models/run.py: each of the twelve files' own actions through bngsim.run_bngl, as a
+    user other than the image's, from a folder that user cannot write to; the ten with an ODE run
+    end where BNG2.pl's reference output does."""
+    r = subprocess.run(["docker", "run", "--rm", "--platform", f"linux/{ARCH}", "--user", "1234:1234", IMAGE,
+                        "python", "/examples/models/run.py"], capture_output=True, text=True, timeout=1800)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert len(re.findall(r"^\S+\.bngl: ", r.stdout, re.M)) == 12, r.stdout
+    assert len(re.findall(r"largest relative difference \S+  agree$", r.stdout, re.M)) == 10, r.stdout
+    assert "DIFFER" not in r.stdout and "every ODE run compared agrees with its reference" in r.stdout, r.stdout
+    assert "scan: scan of alpha_2, 100 points, ode" in r.stdout and "ssa: ssa, t = 0 to 400" in r.stdout, r.stdout
+
+
+def test_the_curated_models_script_refuses_a_name_it_does_not_have():
+    r = run("python", "/examples/models/run.py", "no_such_model")
+    assert r.returncode == 1 and "not in models.json: no_such_model" in r.stderr, r.stdout + r.stderr
+
+
+@needs_jupyter
+def test_the_models_notebook_runs_and_agrees_with_the_reference():
+    """Every cell runs, as a user other than root and the image's own; its six plots are drawn; the
+    ten ODE models agree with their reference values."""
+    script = ("cd /examples/models && jupyter nbconvert --to notebook --execute "
+              "--ExecutePreprocessor.startup_timeout=300 --ExecutePreprocessor.timeout=1200 models.ipynb "
+              "--output /tmp/m.ipynb >/dev/null && "
+              "python -c \"import json; nb = json.load(open('/tmp/m.ipynb')); "
+              "outs = [o for c in nb['cells'] if c['cell_type'] == 'code' for o in c['outputs']]; "
+              "print('errors', sum(o['output_type'] == 'error' for o in outs)); "
+              "print('plots', sum('image/png' in o.get('data', {}) for o in outs)); "
+              "print(''.join(t for o in outs for t in o.get('text', [])))\"")
+    r = subprocess.run(["docker", "run", "--rm", "--platform", f"linux/{ARCH}", "--user", "1234:1234", JUPYTER,
+                        "bash", "-c", script], capture_output=True, text=True, timeout=1800)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "errors 0" in r.stdout and "plots 6" in r.stdout, r.stdout
+    assert len(re.findall(r"largest relative difference", r.stdout)) == 10 and "all agree" in r.stdout, r.stdout
+    assert "species by species: 18 species" in r.stdout and "rules: 356 species" in r.stdout, r.stdout
+
+
 def test_bng2_is_bionetgen_with_its_path_set():
     r = run("bng2", "-v")
     assert r.returncode == 0 and "BioNetGen version 2.9.3" in r.stdout, r.stdout + r.stderr

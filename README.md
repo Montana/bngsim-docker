@@ -94,7 +94,7 @@ then open the `http://127.0.0.1:8888/lab?token=...` address it prints. JupyterLa
 
 On arm64 (Apple Silicon, Graviton), PyPI has no bngsim or antimony wheel for Linux: the image builds both from source ([`scripts/build-antimony.sh`](scripts/build-antimony.sh) for antimony, as antimony's own CI builds it), so the image is the same on either architecture, Antimony models included.
 
-Each image is checked before it is published: a BNGL model through BNG2.pl, an SBML model and an Antimony model are simulated and compared with the exact solution, and an SSA run with its seed; the image's own user, and another, compile a model; the examples, the tour and the four lessons agree with their answers ([`tests/test_bngsim_image.py`](tests/test_bngsim_image.py)). Build it locally with `python bngsim_docker.py build --kind bngsim` (`--bngsim-version` for another release).
+Each image is checked before it is published: a BNGL model through BNG2.pl, an SBML model and an Antimony model are simulated and compared with the exact solution, and an SSA run with its seed; the image's own user, and another, compile a model; the examples, the tour and the four lessons agree with their answers, and the twelve published models run and agree with BioNetGen's reference results ([`tests/test_bngsim_image.py`](tests/test_bngsim_image.py)). Build it locally with `python bngsim_docker.py build --kind bngsim` (`--bngsim-version` for another release).
 
 ## For teachers
 
@@ -112,6 +112,12 @@ It opens on `examples/tour.ipynb`: a rule-based ligand-receptor model in BNGL, s
 | 2. Deterministic and stochastic | run a 20-molecule decay as an ODE and as single random histories, and find the ODE as the mean of 500 | [launch](https://mybinder.org/v2/gh/Montana/bngsim-docker/binder?urlpath=lab/tree/examples/lessons/2-ode-and-stochastic.ipynb) |
 | 3. Binding and dose response | scan a ligand over five orders of magnitude, read `Kd` off the curve, and see when `L/(L + Kd)` stops holding | [launch](https://mybinder.org/v2/gh/Montana/bngsim-docker/binder?urlpath=lab/tree/examples/lessons/3-binding-and-dose-response.ipynb) |
 | 4. Enzyme kinetics | measure an enzyme's rate at nine substrate amounts and recover Michaelis–Menten, `Km` and `Vmax`, from the elementary reactions | [launch](https://mybinder.org/v2/gh/Montana/bngsim-docker/binder?urlpath=lab/tree/examples/lessons/4-enzyme-kinetics.ipynb) |
+
+**Published models.** `examples/models` has twelve models from the literature, in BNGL: a genetic toggle switch, the lac operon, kinetic proofreading, EGFR signaling (species by species, and as rules that imply 356 species), MAPK oscillations, apoptosis, isotopomer labeling, a COVID-19 epidemic, a circadian clock, predator and prey, and bursty gene expression. They are from [BNGL-Models](https://github.com/wshlavacek/BNGL-Models), the collection curated by Bill Hlavacek (CC BY 4.0), unchanged; each file cites its paper and ends with the simulations it was written for, which `bngsim.run_bngl` runs as written. `models.ipynb` plots five of them and checks every ODE run against BioNetGen's reference results ([launch](https://mybinder.org/v2/gh/Montana/bngsim-docker/binder?urlpath=lab/tree/examples/models/models.ipynb)); [`images/examples/models`](images/examples/models) lists them, with what was left out and why. Without Jupyter:
+
+```bash
+docker run --rm montanamendy/bngsim python /examples/models/run.py
+```
 
 **With Docker, the same for every student:**
 
@@ -439,7 +445,7 @@ In an image it does not name, its failure is the tree's. `test` also says when a
 | [`scripts/fetch-bionetgen.py`](scripts/fetch-bionetgen.py) | downloads BioNetGen's release for the images that carry it, checked against its sha256 |
 | [`scripts/scan-image.sh`](scripts/scan-image.sh) | scans an image with Trivy and writes the report the publish job shows |
 | [`images/`](images) | the four Dockerfiles: the three test images, and `Dockerfile.bngsim` for the bngsim and jupyter images |
-| [`images/examples`](images/examples) | what the bngsim images carry in `/examples`: `run.py`, the tour, and four lessons for a class, each a notebook and its BNGL model |
+| [`images/examples`](images/examples) | what the bngsim images carry in `/examples`: `run.py`, the tour, four lessons for a class, each a notebook and its BNGL model, and twelve published models from BNGL-Models (`models/`) |
 | [`binder/Dockerfile`](binder/Dockerfile) | what mybinder.org builds for the browser link, on the jupyter image |
 | [`compose.yaml`](compose.yaml) | build and run services, and the named cache volumes |
 | [`known-failures.txt`](known-failures.txt) | the standing failures, each with its reason |
@@ -460,9 +466,9 @@ BNGSIM_DOCKER_IMAGE=bngsim-linux-bionetgen:latest python -m pytest -q tests/test
 |---|---|---|
 | `tests/test_cli.py` | the commands the CLI runs (pure functions and `--dry-run`), how it reads a pytest run, how `test` sorts failures and how `compare` decides, with the runs stood in for | nothing |
 | `tests/test_checkout.py` | `--pr` and `--merge-main` against real git repositories (a stand-in remote with a pull request's ref, and a clone): the merge, a conflict, the worktree removed even when the run fails, the tree's refs left alone; and `bng2`'s command | git |
-| `tests/test_images.py` | every version pinned exactly; BioNetGen's sha256; `BNGPATH` absolute; the Ubuntu image set up as CI; Compose naming the images and volumes the CLI uses | Docker Compose, for the Compose checks |
+| `tests/test_images.py` | every version pinned exactly; BioNetGen's sha256; `BNGPATH` absolute; the Ubuntu image set up as CI; Compose naming the images and volumes the CLI uses; the lessons and the published models, each with its file, and the models' license and credit | Docker Compose, for the Compose checks |
 | `tests/test_container.py` | inside a built image: the architecture, the pinned Python and uv, the toolchain, ccache, KLU, the script's refusal of a missing tree, and BNG2.pl, run_network and NFsim | a built image |
-| `tests/test_bngsim_image.py` | inside the bngsim and jupyter images: BNGL, SBML and Antimony models against their exact solutions, an SSA run with its seed, a model compiled by the image's user and by another, the examples, the tour and the lessons, `bng2` and `bngsim-vs-bng2` | the built images (`BNGSIM_RUN_IMAGE`, `BNGSIM_JUPYTER_IMAGE`) |
+| `tests/test_bngsim_image.py` | inside the bngsim and jupyter images: BNGL, SBML and Antimony models against their exact solutions, an SSA run with its seed, a model compiled by the image's user and by another, the examples, the tour and the lessons, the published models against BioNetGen's reference results, `bng2` and `bngsim-vs-bng2` | the built images (`BNGSIM_RUN_IMAGE`, `BNGSIM_JUPYTER_IMAGE`) |
 
 | CI job | Runs on | Does |
 |---|---|---|

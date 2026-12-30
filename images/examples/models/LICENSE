@@ -1,0 +1,23 @@
+The .bngl files in this folder, and the reference values in models.json, are
+from BNGL-Models, a curated collection of biological models in the BioNetGen
+language (BNGL), with annotation, simulation protocols, and reference results.
+
+  Source:  https://github.com/wshlavacek/BNGL-Models (the models/ folder)
+  Commit:  f27df49bb6582d64b0b220aab826f915f6c8c888
+  Copyright (c) 2026 Bill Hlavacek
+
+"BNGL-Models" by Bill Hlavacek, licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+Changes: none to the .bngl files, which are copied as they are at that commit,
+out of their folders (models.json gives each file's path there). The values
+under "check" in models.json are the last row of each model's reference
+<model>_ode.gdat, for the model's observables. The collection's other files
+(metadata, reference results, verification notebooks) are not copied: they are
+at the source.
+
+The license grants no warranties; see its text at the link above. Each model
+is described in the paper its own header cites (#@reference).
+
+README.md, models.json's other fields, models.ipynb and run.py were written
+for bngsim-docker.

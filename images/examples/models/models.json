@@ -1,0 +1,268 @@
+[
+ {
+  "file": "genetic_switch_gardner2000.bngl",
+  "title": "Genetic toggle switch (Gardner et al., 2000)",
+  "shows": "two genes that repress each other: a pulse of inducer flips the switch and it stays flipped; a scan finds where bistability ends",
+  "reference": "Gardner, Cantor & Collins (2000) Nature 403:339",
+  "doi": "10.1038/35002131",
+  "upstream": "models/genetic_switch_gardner2000/genetic_switch_gardner2000.bngl",
+  "actions": [
+   "ode",
+   "scan ode"
+  ],
+  "check": {
+   "time": 20.0,
+   "values": {
+    "Obs_Tot_R1": 0.3507271308682,
+    "Obs_Tot_R2": 11.50927640184
+   }
+  }
+ },
+ {
+  "file": "lac_operon_dreisigmeyer2008.bngl",
+  "title": "Lac operon lactose induction (Dreisigmeyer et al., 2008)",
+  "shows": "induction of the lac operon by lactose, and a scan of external lactose",
+  "reference": "Dreisigmeyer et al. (2008) IET Syst Biol 2:293",
+  "doi": "10.1049/iet-syb:20080095",
+  "upstream": "models/lac_operon_dreisigmeyer2008/lac_operon_dreisigmeyer2008.bngl",
+  "actions": [
+   "ode",
+   "scan ode"
+  ],
+  "check": {
+   "time": 500.0,
+   "values": {
+    "Obs_Tot_L": 35.92640806132,
+    "Obs_Tot_A": 9.845410243053,
+    "Obs_Tot_Z": 0.3331034004567
+   }
+  }
+ },
+ {
+  "file": "kinetic_proofreading_hlavacek2001.bngl",
+  "title": "Kinetic proofreading in receptor signaling (Hlavacek et al., 2001)",
+  "shows": "a receptor dimer must survive a chain of modifications to signal: a scan of the ligand's off rate shows the discrimination",
+  "reference": "Hlavacek, Redondo, Wofsy & Goldstein (2002) Bull Math Biol 64:887",
+  "doi": "10.1006/bulm.2002.0306",
+  "upstream": "models/kinetic_proofreading_hlavacek2001/kinetic_proofreading_hlavacek2001.bngl",
+  "actions": [
+   "ode",
+   "scan ode"
+  ],
+  "check": {
+   "time": 600.0,
+   "values": {
+    "Obs_Free_L": 377.0974322322,
+    "Obs_Free_R": 299587.7247298,
+    "Obs_Singly_Bound": 37.52986532422,
+    "Obs_Tot_Dimers": 187.3727024282,
+    "Obs_D0": 62.45756928258,
+    "Obs_D1": 41.63837897172,
+    "Obs_D2": 27.75891893193,
+    "Obs_D3": 18.50594568853,
+    "Obs_D4": 12.33729694061,
+    "Obs_D5": 24.67459261277
+   }
+  }
+ },
+ {
+  "file": "combinatorial_egfr_signaling_blinov2006_pathway.bngl",
+  "title": "EGFR signaling pathway-like model (Kholodenko et al., 1999)",
+  "shows": "early EGFR signaling written species by species (18 species), as Kholodenko et al. (1999) drew it",
+  "reference": "Blinov, Faeder, Goldstein & Hlavacek (2006) BioSystems 83:136",
+  "doi": "10.1016/j.biosystems.2005.06.014",
+  "upstream": "models/combinatorial_egfr_signaling_blinov2006/combinatorial_egfr_signaling_blinov2006_pathway.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 120.0,
+   "values": {
+    "Obs_Grb2_EGFR": 7412.739336028,
+    "Obs_ShcP_Grb2": 115534.1675555,
+    "Obs_ShcP_total": 266898.7236097,
+    "Obs_Rec_pDimer": 16786.2920497,
+    "Obs_Sos_membrane": 2037.521954415,
+    "Obs_Rec_dimer": 67815.08657167
+   }
+  }
+ },
+ {
+  "file": "combinatorial_egfr_signaling_blinov2006.bngl",
+  "title": "Combinatorial EGFR signaling (Blinov et al., 2006)",
+  "shows": "the same signaling written as rules: 356 species and 3749 reactions from a page of BNGL (about half a minute)",
+  "reference": "Blinov, Faeder, Goldstein & Hlavacek (2006) BioSystems 83:136",
+  "doi": "10.1016/j.biosystems.2005.06.014",
+  "upstream": "models/combinatorial_egfr_signaling_blinov2006/combinatorial_egfr_signaling_blinov2006.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 120.0,
+   "values": {
+    "Obs_Grb2_EGFR": 8141.000135333,
+    "Obs_ShcP_Grb2": 115060.5725,
+    "Obs_ShcP_total": 266589.4579523,
+    "Obs_Rec_pTyr": 37254.28438939,
+    "Obs_Sos_membrane": 2234.18551722,
+    "Obs_Rec_dimer": 129936.5620574,
+    "Obs_Tot_EGFR": 180000.0,
+    "Obs_Tot_Grb2": 149000.0,
+    "Obs_Tot_Shc": 270000.0,
+    "Obs_Tot_Sos": 62000.0
+   }
+  }
+ },
+ {
+  "file": "mapk_relaxation_oscillations_kochanczyk2017.bngl",
+  "title": "MAPK relaxation oscillations (Kochanczyk et al., 2017)",
+  "shows": "pulses of ERK activity from feedbacks in the MAPK cascade, over a day",
+  "reference": "Kochańczyk et al. (2017) Sci Rep 7:38244",
+  "doi": "10.1038/srep38244",
+  "upstream": "models/mapk_relaxation_oscillations_kochanczyk2017/mapk_relaxation_oscillations_kochanczyk2017.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 86400.0,
+   "values": {
+    "Obs_EGFR_Active": 27272.72727262,
+    "Obs_RAS_GTP": 24258.23746304,
+    "Obs_RAF_Active": 31716.17315635,
+    "Obs_MEK_PP": 3699.283714213,
+    "Obs_ERK_PP": 852006.7133277,
+    "Obs_EKAR3_Active": 738665.5989554,
+    "Obs_ERKTR_Active": 325928.9466335
+   }
+  }
+ },
+ {
+  "file": "extrinsic_apoptosis_lopez2013.bngl",
+  "title": "Extrinsic apoptosis, EARM 2.0-M1a, fitted (Lopez et al., 2013)",
+  "shows": "EARM 2.0: a long delay, then cell death all at once (74 species)",
+  "reference": "Lopez, Muhlich, Bachman & Sorger (2013) Mol Syst Biol 9:646",
+  "doi": "10.1038/msb.2013.1",
+  "upstream": "models/extrinsic_apoptosis_lopez2013/extrinsic_apoptosis_lopez2013.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 20160.0,
+   "values": {
+    "mBid": 39988.83110692,
+    "aSmac": 99997.88344327,
+    "cPARP": 1000000.0
+   }
+  }
+ },
+ {
+  "file": "four_flux_network_isotopomer_labeling_mu2010.bngl",
+  "title": "Four-flux network isotopomer labeling (Mu et al., 2010)",
+  "shows": "13C labeling through a small metabolic network, the atoms tracked by BNGL components; four runs with pool sizes and fluxes changed",
+  "reference": "Mu, Bauer, Faeder & Hlavacek (2010) Handbook of Chemoinformatics Algorithms, pp. 399-422",
+  "doi": "",
+  "upstream": "models/four_flux_network_isotopomer_labeling_mu2010/four_flux_network_isotopomer_labeling_mu2010.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 20.0,
+   "values": {
+    "Obs_P00": 0.9000121032963,
+    "Obs_P01": 0.04999394835027,
+    "Obs_P10": 0.04999394835027,
+    "Obs_Tot_S": 1.0,
+    "Obs_Tot_M1": 0.9999999999988,
+    "Obs_Tot_M2": 0.9999999999988,
+    "Obs_Tot_P": 0.9999999999968
+   }
+  }
+ },
+ {
+  "file": "covid19_regional_epidemic_forecasting_lin2021.bngl",
+  "title": "COVID-19 regional epidemic forecasting (Lin et al., 2021)",
+  "shows": "not molecules but people: an epidemic model with social distancing, with its fit for New York City",
+  "reference": "Lin et al. (2021) Emerg Infect Dis 27:767",
+  "doi": "10.3201/eid2703.203364",
+  "upstream": "models/covid19_regional_epidemic_forecasting_lin2021/covid19_regional_epidemic_forecasting_lin2021.bngl",
+  "actions": [
+   "ode"
+  ],
+  "check": {
+   "time": 170.0,
+   "values": {
+    "SM": 2910501.835354,
+    "SP": 8127253.273582,
+    "nStotal": 11037755.10894,
+    "E1M": 3770.264540873,
+    "E1P": 7231.015163196,
+    "E2M": 3049.367670262,
+    "E2P": 8004.993570839,
+    "E2to5M": 11900.16173016,
+    "E2to5P": 32616.47539177,
+    "E2to5Q": 456.5104320549,
+    "nE2_MP": 11054.3612411,
+    "nE3_MP": 11105.53717171,
+    "nE4_MP": 11154.75925871,
+    "nE5_MP": 11201.97945042,
+    "IM": 3012.225981473,
+    "IP": 8407.110693175,
+    "IQ": 42251.00856614,
+    "AM": 4760.507070516,
+    "AP": 13286.6847432,
+    "AQ": 570.7879857029,
+    "H": 2866.14861461,
+    "R": 8047298.990152,
+    "t": 171.0,
+    "fDCs_Cum": 512535.342552
+   }
+  }
+ },
+ {
+  "file": "noise_resistant_circadian_oscillator_vilar2002.bngl",
+  "title": "Noise-resistant circadian oscillator (Vilar et al., 2002)",
+  "shows": "an activator-repressor clock, as ODEs and as one stochastic history",
+  "reference": "Vilar, Kueh, Barkai & Leibler (2002) PNAS 99:5988",
+  "doi": "10.1073/pnas.092133899",
+  "upstream": "models/noise_resistant_circadian_oscillator_vilar2002/noise_resistant_circadian_oscillator_vilar2002.bngl",
+  "actions": [
+   "ode",
+   "ssa"
+  ],
+  "check": {
+   "time": 400.0,
+   "values": {
+    "Obs_A": 0.2334992057147,
+    "Obs_R": 556.5954776805,
+    "Obs_C": 258.4605980288,
+    "Obs_Ma": 5.204228202448,
+    "Obs_Mr": 0.8604667418229,
+    "Obs_Da_bound": 0.004629699518282,
+    "Obs_Dr_bound": 0.002324865554271,
+    "Obs_A_tot": 258.7010517996
+   }
+  }
+ },
+ {
+  "file": "demographic_noise_predator_prey_cycles_mckane2005.bngl",
+  "title": "Demographic-noise predator-prey cycles (McKane and Newman, 2005)",
+  "shows": "predator and prey cycles that chance alone sustains: the stochastic run keeps cycling where the ODEs would settle",
+  "reference": "McKane & Newman (2005) Phys Rev Lett 94:218102",
+  "doi": "10.1103/PhysRevLett.94.218102",
+  "upstream": "models/demographic_noise_predator_prey_cycles_mckane2005/demographic_noise_predator_prey_cycles_mckane2005.bngl",
+  "actions": [
+   "ssa"
+  ]
+ },
+ {
+  "file": "three_stage_stochastic_gene_expression_shahrezaei2008.bngl",
+  "title": "Three-stage stochastic gene expression (Shahrezaei and Swain, 2008)",
+  "shows": "a gene switching on and off, mRNA, protein: bursts of expression in a long stochastic run",
+  "reference": "Shahrezaei & Swain (2008) PNAS 105:17256",
+  "doi": "10.1073/pnas.0803850105",
+  "upstream": "models/three_stage_stochastic_gene_expression_shahrezaei2008/three_stage_stochastic_gene_expression_shahrezaei2008.bngl",
+  "actions": [
+   "ssa"
+  ]
+ }
+]

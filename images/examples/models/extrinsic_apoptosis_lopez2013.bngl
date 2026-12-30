@@ -1,0 +1,556 @@
+begin model
+
+#@title: Extrinsic apoptosis, EARM 2.0-M1a, fitted (Lopez et al., 2013)
+
+#@description: |
+#  EARM 2.0-M1a, a model of TRAIL-induced apoptosis in HeLa cells, from ligand
+#  binding to PARP cleavage, with the "embedded together" account of MOMP.
+#  tBid activates Bax and Bak, active Bax and Bak activate their own kind, and
+#  Bcl-2, Bcl-xL and Mcl-1 bind both tBid and the active effectors. Binding of
+#  Bcl-2 proteins occurs only in the mitochondrial state. Pores of four Bax or
+#  four Bak release cytochrome c and Smac (mitochondrial outer membrane
+#  permeabilization, MOMP), which lets caspase-3 cleave PARP, the marker of
+#  commitment to death. Rate constants are the authors' fit to single-cell
+#  reporter data. Smac release is delayed and then abrupt: its midpoint is at
+#  2.6 h and it takes 3 min, and half of PARP is cleaved 12 min later.
+
+#@keyword: |
+#  apoptosis, TRAIL, MOMP, Bcl-2 family, caspase, cell fate, snap action,
+#  protein-protein interactions, mass action, Homo sapiens
+
+#@reference: |
+#  Lopez CF, Muhlich JL, Bachman JA, Sorger PK (2013). Programming biological
+#  models in Python using PySB. Molecular Systems Biology 9:646.
+#  doi:10.1038/msb.2013.1. PMID:23423320
+
+#@note: |
+#  Rate constants are the authors' simulated-annealing fit, shown in Fig. 6 of
+#  Lopez et al. (2013). The article does not list them; they were taken from
+#  the authors' code release (github.com/sorgerlab/earm at 966c0c7). Protein
+#  abundances were held at nominal values in the fit. Nominal rate constants
+#  are in the _nominal file.
+
+#@note: |
+#  Table II of Lopez et al. (2013) lists 66 rules, 76 ODEs and 133 parameters
+#  for M1a; this file, like the released code, has 62, 74 and 127. The
+#  difference is two catalytic steps, in which tBid or active Bax recruits
+#  Bcl-xL to the membrane. The authors removed them from the code in August
+#  2012, before the fit.
+
+#@note: |
+#  The model is population-based: state variables are molecules per cell and
+#  time is in seconds. Association rate constants are per molecule per second
+#  in a cell of 1.66 pL, where 1 nM is 1000 molecules, so 1e-6 /molecule/s is
+#  1e6 /M/s.
+
+#@note: |
+#  Bad and Noxa are inert in the authors' released code, which this file
+#  follows. They start in the cytosol, bind only when mitochondrial, and no
+#  rule moves them, so the three rules for their binding generate no
+#  reactions.
+
+begin parameters
+  # Ligand, receptor and proteins upstream of Bid. 3000 ligands stand for 50 ng/mL TRAIL
+  L_0  3000  # molecules/cell
+  R_0  200  # molecules/cell
+  flip_0  100  # molecules/cell
+  C8_0  20000  # molecules/cell
+  BAR_0  1000  # molecules/cell
+
+  # TRAIL binds its receptor, and the pair becomes an active DISC
+  bind_L_R_to_LR_kf  4.861071716904088e-09  # /molecule/s
+  bind_L_R_to_LR_kr  6.998465115734616e-05  # /s
+  convert_LR_to_DISC_kc  0.0001004038401598357  # /s
+
+  # DISC activates caspase-8
+  bind_DISC_C8pro_to_DISCC8pro_kf  1.652610985853028e-06  # /molecule/s
+  bind_DISC_C8pro_to_DISCC8pro_kr  0.00025515949741149136  # /s
+  catalyze_DISCC8pro_to_DISC_C8A_kc  8.103548380745098  # /s
+
+  # Caspase-8 truncates Bid
+  bind_C8A_BidU_to_C8ABidU_kf  7.86934184773797e-06  # /molecule/s
+  bind_C8A_BidU_to_C8ABidU_kr  1.3478527255190856e-05  # /s
+  catalyze_C8ABidU_to_C8A_BidT_kc  0.20070834648071373  # /s
+
+  # FLIP blocks the DISC, and BAR blocks caspase-8
+  bind_DISC_flip_kf  2.085720709467102e-06  # /molecule/s
+  bind_DISC_flip_kr  0.07299308187409242  # /s
+  bind_BAR_C8A_kf  2.450754439292685e-05  # /molecule/s
+  bind_BAR_C8A_kr  3.176107099863868e-05  # /s
+
+  # Proteins downstream of the pore
+  Apaf_0  100000  # molecules/cell
+  C3_0  10000  # molecules/cell
+  C6_0  10000  # molecules/cell
+  C9_0  100000  # molecules/cell
+  XIAP_0  100000  # molecules/cell
+  PARP_0  1000000  # molecules/cell
+
+  # Released Smac and cytochrome c become active
+  equilibrate_SmacC_to_SmacA_kf  0.6866765861741175  # /s
+  equilibrate_SmacC_to_SmacA_kr  0.0007785344594901969  # /s
+  equilibrate_CytoCC_to_CytoCA_kf  0.020412343795425145  # /s
+  equilibrate_CytoCC_to_CytoCA_kr  0.002507160753472891  # /s
+
+  # Cytochrome c activates Apaf-1, which forms the apoptosome with caspase-9
+  bind_CytoCA_ApafI_to_CytoCAApafI_kf  4.592758585213764e-07  # /molecule/s
+  bind_CytoCA_ApafI_to_CytoCAApafI_kr  2.8999962220310582e-05  # /s
+  catalyze_CytoCAApafI_to_CytoCA_ApafA_kc  0.04059971791806174  # /s
+  convert_ApafA_C9_to_Apop_kf  3.213196857547145e-07  # /molecule/s
+  convert_ApafA_C9_to_Apop_kr  0.011684477645560146  # /s
+
+  # The apoptosome activates caspase-3
+  bind_Apop_C3pro_to_ApopC3pro_kf  7.803769100546674e-10  # /molecule/s
+  bind_Apop_C3pro_to_ApopC3pro_kr  0.0003280248182331038  # /s
+  catalyze_ApopC3pro_to_Apop_C3A_kc  1.1684643810480766  # /s
+
+  # XIAP blocks the apoptosome, and Smac sequesters XIAP
+  bind_Apop_XIAP_kf  2.070453553168279e-08  # /molecule/s
+  bind_Apop_XIAP_kr  0.0013859740873431536  # /s
+  bind_SmacA_XIAP_kf  0.0004094401791751448  # /molecule/s
+  bind_SmacA_XIAP_kr  0.008005113495400151  # /s
+
+  # Caspase-8 activates caspase-3 directly
+  bind_C8A_C3pro_to_C8AC3pro_kf  1.916761911426892e-06  # /molecule/s
+  bind_C8A_C3pro_to_C8AC3pro_kr  0.00010186532359752733  # /s
+  catalyze_C8AC3pro_to_C8A_C3A_kc  2.7002149431488567  # /s
+
+  # XIAP ubiquitinates caspase-3
+  bind_XIAP_C3A_to_XIAPC3A_kf  1.8247861512403385e-07  # /molecule/s
+  bind_XIAP_C3A_to_XIAPC3A_kr  1.2921875123372521e-05  # /s
+  catalyze_XIAPC3A_to_XIAP_C3ub_kc  0.09950498063157984  # /s
+
+  # Caspase-3 cleaves PARP
+  bind_C3A_PARPU_to_C3APARPU_kf  1.889526802914492e-06  # /molecule/s
+  bind_C3A_PARPU_to_C3APARPU_kr  0.00011387916767652634  # /s
+  catalyze_C3APARPU_to_C3A_PARPC_kc  13.768204206283402  # /s
+
+  # Feedback: caspase-3 activates caspase-6, which activates caspase-8
+  bind_C3A_C6pro_to_C3AC6pro_kf  2.1334646851306905e-08  # /molecule/s
+  bind_C3A_C6pro_to_C3AC6pro_kr  0.0015363069332776634  # /s
+  catalyze_C3AC6pro_to_C3A_C6A_kc  13.054054125378238  # /s
+  bind_C6A_C8pro_to_C6AC8pro_kf  5.0560841288642224e-08  # /molecule/s
+  bind_C6A_C8pro_to_C6AC8pro_kr  9.197739657508746e-05  # /s
+  catalyze_C6AC8pro_to_C6A_C8A_kc  0.1848860702109268  # /s
+
+  # Bcl-2 family proteins, cytochrome c and Smac
+  Bid_0  40000  # molecules/cell
+  BclxL_0  20000  # molecules/cell
+  Mcl1_0  20000  # molecules/cell
+  Bcl2_0  20000  # molecules/cell
+  Bad_0  1000  # molecules/cell
+  Noxa_0  1000  # molecules/cell
+  CytoC_0  500000  # molecules/cell
+  Smac_0  100000  # molecules/cell
+  Bax_0  80000  # molecules/cell
+  Bak_0  20000  # molecules/cell
+
+  # tBid, Bax and Bcl-xL move between cytosol and mitochondrial membrane
+  equilibrate_BidT_to_BidM_kf  0.026956531627050594  # /s
+  equilibrate_BidT_to_BidM_kr  1.1783387334989619e-05  # /s
+  equilibrate_BaxC_to_BaxM_kf  0.0003405873853519951  # /s
+  equilibrate_BaxC_to_BaxM_kr  0.04975033218452526  # /s
+  equilibrate_BclxLC_to_BclxLM_kf  0.0684005644509762  # /s
+  equilibrate_BclxLC_to_BclxLM_kr  0.14118753123479355  # /s
+
+  # tBid activates Bax and Bak
+  bind_BidM_BaxM_to_BidMBaxM_kf  3.973677594697006e-09  # /molecule/s
+  bind_BidM_BaxM_to_BidMBaxM_kr  0.021482642730885865  # /s
+  catalyze_BidMBaxM_to_BidM_BaxA_kc  1.8203763301683924  # /s
+  bind_BidM_BakM_to_BidMBakM_kf  1.9408461301064605e-09  # /molecule/s
+  bind_BidM_BakM_to_BidMBakM_kr  0.00018094808868168103  # /s
+  catalyze_BidMBakM_to_BidM_BakA_kc  0.011177441271776072  # /s
+
+  # Active Bax and Bak activate their own kind
+  bind_BaxA_BaxM_to_BaxABaxM_kf  2.0149060250585873e-06  # /molecule/s
+  bind_BaxA_BaxM_to_BaxABaxM_kr  0.040311275999739105  # /s
+  catalyze_BaxABaxM_to_BaxA_BaxA_kc  0.012192887363178946  # /s
+  bind_BakA_BakM_to_BakABakM_kf  5.393982462632218e-06  # /molecule/s
+  bind_BakA_BakM_to_BakABakM_kr  0.002166628073982069  # /s
+  catalyze_BakABakM_to_BakA_BakA_kc  0.2647547364387896  # /s
+
+  # Anti-apoptotic proteins bind tBid
+  bind_BidM_Bcl2_kf  1.0277423337470143e-06  # /molecule/s
+  bind_BidM_Bcl2_kr  2.7905757973936867  # /s
+  bind_BidM_BclxLM_kf  1.6367225985110056e-07  # /molecule/s
+  bind_BidM_BclxLM_kr  0.026264964906836046  # /s
+  bind_BidM_Mcl1M_kf  1.9428423606297654e-06  # /molecule/s
+  bind_BidM_Mcl1M_kr  0.0021648330129469106  # /s
+
+  # Anti-apoptotic proteins bind active Bax and Bak
+  bind_BaxA_Bcl2_kf  1.4531081303335626e-08  # /molecule/s
+  bind_BaxA_Bcl2_kr  0.07191752928301738  # /s
+  bind_BaxA_BclxLM_kf  1.2086000195405126e-06  # /molecule/s
+  bind_BaxA_BclxLM_kr  0.019684909992630065  # /s
+  bind_BakA_BclxLM_kf  6.267454571958542e-06  # /molecule/s
+  bind_BakA_BclxLM_kr  0.06729858838914062  # /s
+  bind_BakA_Mcl1_kf  1.2661363465041514e-05  # /molecule/s
+  bind_BakA_Mcl1_kr  0.0002157216265888175  # /s
+
+  # Anti-apoptotic proteins bind the sensitizers Bad and Noxa (never reached, see note)
+  bind_BadM_Bcl2_kf  5.393106718143353e-05  # /molecule/s
+  bind_BadM_Bcl2_kr  0.4401337807073528  # /s
+  bind_BadM_BclxLM_kf  4.187752996931018e-05  # /molecule/s
+  bind_BadM_BclxLM_kr  0.16263349657520218  # /s
+  bind_NoxaM_Mcl1M_kf  6.119738462753812e-07  # /molecule/s
+  bind_NoxaM_Mcl1M_kr  0.01966269798058537  # /s
+
+  # Pores grow one subunit at a time, up to a ring of four
+  assemble_pore_sequential_Bax_2_kf  0.006742928757400231  # /molecule/s
+  assemble_pore_sequential_Bax_2_kr  1.6822795105298417e-05  # /s
+  assemble_pore_sequential_Bax_3_kf  0.00029378841202344446  # /molecule/s
+  assemble_pore_sequential_Bax_3_kr  0.0004338485324890577  # /s
+  assemble_pore_sequential_Bax_4_kf  0.0002569528373514202  # /molecule/s
+  assemble_pore_sequential_Bax_4_kr  0.010340952123344755  # /s
+  assemble_pore_sequential_Bak_2_kf  1.605416408848411e-05  # /molecule/s
+  assemble_pore_sequential_Bak_2_kr  0.00023979936345611174  # /s
+  assemble_pore_sequential_Bak_3_kf  5.741580455655337e-06  # /molecule/s
+  assemble_pore_sequential_Bak_3_kr  0.06416956035016208  # /s
+  assemble_pore_sequential_Bak_4_kf  4.529621109588492e-05  # /molecule/s
+  assemble_pore_sequential_Bak_4_kr  6.155186140746869e-05  # /s
+
+  # Four-subunit pores release cytochrome c and Smac
+  pore_transport_complex_BaxA_4_CytoCM_kf  0.00042411005702766395  # /molecule/s
+  pore_transport_complex_BaxA_4_CytoCM_kr  0.0013725161741816323  # /s
+  pore_transport_dissociate_BaxA_4_CytoCC_kc  727.3165367902302  # /s
+  pore_transport_complex_BaxA_4_SmacM_kf  9.501530290269725e-06  # /molecule/s
+  pore_transport_complex_BaxA_4_SmacM_kr  0.0003693677240187805  # /s
+  pore_transport_dissociate_BaxA_4_SmacC_kc  83.18212226517896  # /s
+  pore_transport_complex_BakA_4_CytoCM_kf  1.419711812480679e-06  # /molecule/s
+  pore_transport_complex_BakA_4_CytoCM_kr  0.051294040280582424  # /s
+  pore_transport_dissociate_BakA_4_CytoCC_kc  1.0588991714689346  # /s
+  pore_transport_complex_BakA_4_SmacM_kf  9.625267839434305e-05  # /molecule/s
+  pore_transport_complex_BakA_4_SmacM_kr  0.0006188430885970239  # /s
+  pore_transport_dissociate_BakA_4_SmacC_kc  16.739408086871173  # /s
+end parameters
+
+begin molecule types
+  # TRAIL
+  L(bf)
+  # TRAIL receptor (the authors annotate it as DR5)
+  R(bf)
+  # Death-inducing signaling complex, active
+  DISC(bf)
+  # FLIP, inhibitor of the DISC
+  flip(bf)
+  # Caspase-8; pro is the zymogen, A is active
+  C8(bf,state~pro~A)
+  # Bifunctional apoptosis regulator, inhibitor of caspase-8
+  BAR(bf)
+  # BH3-only activator; U is full length, T is truncated and cytosolic, M is truncated and
+  # mitochondrial
+  Bid(bf,state~U~T~M)
+  # Effector; C is cytosolic, M is mitochondrial, A is active; s1 and s2 join subunits of
+  # a pore
+  Bax(bf,s1,s2,state~C~M~A)
+  # Effector; M is mitochondrial, A is active; s1 and s2 join subunits of a pore
+  Bak(bf,s1,s2,state~M~A)
+  # Anti-apoptotic, always mitochondrial
+  Bcl2(bf)
+  # Anti-apoptotic Bcl-xL; C is cytosolic, M is mitochondrial
+  BclxL(bf,state~C~M)
+  # Anti-apoptotic Mcl-1; M is mitochondrial, C (cytosolic) is not used
+  Mcl1(bf,state~M~C)
+  # BH3-only sensitizer; C is cytosolic, M is mitochondrial
+  Bad(bf,state~C~M)
+  # BH3-only sensitizer; C is cytosolic, M is mitochondrial
+  Noxa(bf,state~C~M)
+  # Cytochrome c; M is in mitochondria, C is released, A is active
+  CytoC(bf,state~M~C~A)
+  # Smac/DIABLO; M is in mitochondria, C is released, A is active
+  Smac(bf,state~M~C~A)
+  # Apaf-1; I is inactive, A is active
+  Apaf(bf,state~I~A)
+  # Apoptosome
+  Apop(bf)
+  # Caspase-3; pro is the zymogen, A is active, ub is ubiquitinated
+  C3(bf,state~pro~A~ub)
+  # Caspase-6; pro is the zymogen, A is active
+  C6(bf,state~pro~A)
+  # Procaspase-9
+  C9(bf)
+  # Caspase-3 substrate; U is intact, C is cleaved
+  PARP(bf,state~U~C)
+  # X-linked inhibitor of apoptosis protein
+  XIAP(bf)
+end molecule types
+
+begin seed species
+  L(bf)  L_0  # molecules/cell
+  R(bf)  R_0  # molecules/cell
+  flip(bf)  flip_0  # molecules/cell
+  C8(bf,state~pro)  C8_0  # molecules/cell
+  BAR(bf)  BAR_0  # molecules/cell
+  Apaf(bf,state~I)  Apaf_0  # molecules/cell
+  C3(bf,state~pro)  C3_0  # molecules/cell
+  C6(bf,state~pro)  C6_0  # molecules/cell
+  C9(bf)  C9_0  # molecules/cell
+  PARP(bf,state~U)  PARP_0  # molecules/cell
+  XIAP(bf)  XIAP_0  # molecules/cell
+  Bid(bf,state~U)  Bid_0  # molecules/cell
+  Bad(bf,state~C)  Bad_0  # molecules/cell
+  Bax(bf,s1,s2,state~C)  Bax_0  # molecules/cell
+  Bak(bf,s1,s2,state~M)  Bak_0  # molecules/cell
+  Bcl2(bf)  Bcl2_0  # molecules/cell
+  BclxL(bf,state~C)  BclxL_0  # molecules/cell
+  Mcl1(bf,state~M)  Mcl1_0  # molecules/cell
+  Noxa(bf,state~C)  Noxa_0  # molecules/cell
+  CytoC(bf,state~M)  CytoC_0  # molecules/cell
+  Smac(bf,state~M)  Smac_0  # molecules/cell
+end seed species
+
+begin observables
+  # The three signals compared with reporter data: truncated mitochondrial Bid, released
+  # active Smac (free or bound to XIAP), and cleaved PARP
+  Molecules mBid Bid(state~M)
+  Molecules aSmac Smac(state~A)
+  Molecules cPARP PARP(state~C)
+end observables
+
+begin functions
+  # Fractions of the total, the scale on which Lopez et al. (2013) compare model and data
+  mBid_fraction() = mBid/Bid_0
+  aSmac_fraction() = aSmac/Smac_0
+  cPARP_fraction() = cPARP/PARP_0
+end functions
+
+begin reaction rules
+  # TRAIL binds its receptor, and the pair becomes an active DISC.
+  bind_L_R_to_LR: L(bf) + R(bf) <-> L(bf!1).R(bf!1) bind_L_R_to_LR_kf, bind_L_R_to_LR_kr
+  convert_LR_to_DISC: L(bf!1).R(bf!1) -> DISC(bf) convert_LR_to_DISC_kc
+
+  # The DISC activates caspase-8.
+  bind_DISC_C8pro_to_DISCC8pro: DISC(bf) + C8(bf,state~pro) <-> DISC(bf!1).C8(bf!1,state~pro) \
+    bind_DISC_C8pro_to_DISCC8pro_kf, bind_DISC_C8pro_to_DISCC8pro_kr
+  catalyze_DISCC8pro_to_DISC_C8A: DISC(bf!1).C8(bf!1,state~pro) -> DISC(bf) + C8(bf,state~A) \
+    catalyze_DISCC8pro_to_DISC_C8A_kc
+
+  # Caspase-8 truncates Bid.
+  bind_C8A_BidU_to_C8ABidU: C8(bf,state~A) + Bid(bf,state~U) <-> \
+    C8(bf!1,state~A).Bid(bf!1,state~U) bind_C8A_BidU_to_C8ABidU_kf, bind_C8A_BidU_to_C8ABidU_kr
+  catalyze_C8ABidU_to_C8A_BidT: C8(bf!1,state~A).Bid(bf!1,state~U) -> C8(bf,state~A) + \
+    Bid(bf,state~T) catalyze_C8ABidU_to_C8A_BidT_kc
+
+  # FLIP blocks the DISC, and BAR blocks caspase-8.
+  bind_DISC_flip: DISC(bf) + flip(bf) <-> DISC(bf!1).flip(bf!1) bind_DISC_flip_kf, bind_DISC_flip_kr
+  bind_BAR_C8A: BAR(bf) + C8(bf,state~A) <-> BAR(bf!1).C8(bf!1,state~A) bind_BAR_C8A_kf, \
+    bind_BAR_C8A_kr
+
+  # Released Smac and cytochrome c become active.
+  equilibrate_SmacC_to_SmacA: Smac(bf,state~C) <-> Smac(bf,state~A) equilibrate_SmacC_to_SmacA_kf, \
+    equilibrate_SmacC_to_SmacA_kr
+  equilibrate_CytoCC_to_CytoCA: CytoC(bf,state~C) <-> CytoC(bf,state~A) \
+    equilibrate_CytoCC_to_CytoCA_kf, equilibrate_CytoCC_to_CytoCA_kr
+
+  # Cytochrome c activates Apaf-1, which forms the apoptosome with caspase-9.
+  bind_CytoCA_ApafI_to_CytoCAApafI: CytoC(bf,state~A) + Apaf(bf,state~I) <-> \
+    CytoC(bf!1,state~A).Apaf(bf!1,state~I) bind_CytoCA_ApafI_to_CytoCAApafI_kf, \
+    bind_CytoCA_ApafI_to_CytoCAApafI_kr
+  catalyze_CytoCAApafI_to_CytoCA_ApafA: CytoC(bf!1,state~A).Apaf(bf!1,state~I) -> \
+    CytoC(bf,state~A) + Apaf(bf,state~A) catalyze_CytoCAApafI_to_CytoCA_ApafA_kc
+  convert_ApafA_C9_to_Apop: Apaf(bf,state~A) + C9(bf) <-> Apop(bf) convert_ApafA_C9_to_Apop_kf, \
+    convert_ApafA_C9_to_Apop_kr
+
+  # The apoptosome activates caspase-3.
+  bind_Apop_C3pro_to_ApopC3pro: Apop(bf) + C3(bf,state~pro) <-> Apop(bf!1).C3(bf!1,state~pro) \
+    bind_Apop_C3pro_to_ApopC3pro_kf, bind_Apop_C3pro_to_ApopC3pro_kr
+  catalyze_ApopC3pro_to_Apop_C3A: Apop(bf!1).C3(bf!1,state~pro) -> Apop(bf) + C3(bf,state~A) \
+    catalyze_ApopC3pro_to_Apop_C3A_kc
+
+  # XIAP blocks the apoptosome, and Smac sequesters XIAP.
+  bind_Apop_XIAP: Apop(bf) + XIAP(bf) <-> Apop(bf!1).XIAP(bf!1) bind_Apop_XIAP_kf, bind_Apop_XIAP_kr
+  bind_SmacA_XIAP: Smac(bf,state~A) + XIAP(bf) <-> Smac(bf!1,state~A).XIAP(bf!1) \
+    bind_SmacA_XIAP_kf, bind_SmacA_XIAP_kr
+
+  # Caspase-8 activates caspase-3 directly.
+  bind_C8A_C3pro_to_C8AC3pro: C8(bf,state~A) + C3(bf,state~pro) <-> \
+    C8(bf!1,state~A).C3(bf!1,state~pro) bind_C8A_C3pro_to_C8AC3pro_kf, bind_C8A_C3pro_to_C8AC3pro_kr
+  catalyze_C8AC3pro_to_C8A_C3A: C8(bf!1,state~A).C3(bf!1,state~pro) -> C8(bf,state~A) + \
+    C3(bf,state~A) catalyze_C8AC3pro_to_C8A_C3A_kc
+
+  # XIAP binds and ubiquitinates active caspase-3.
+  bind_XIAP_C3A_to_XIAPC3A: XIAP(bf) + C3(bf,state~A) <-> XIAP(bf!1).C3(bf!1,state~A) \
+    bind_XIAP_C3A_to_XIAPC3A_kf, bind_XIAP_C3A_to_XIAPC3A_kr
+  catalyze_XIAPC3A_to_XIAP_C3ub: XIAP(bf!1).C3(bf!1,state~A) -> XIAP(bf) + C3(bf,state~ub) \
+    catalyze_XIAPC3A_to_XIAP_C3ub_kc
+
+  # Caspase-3 cleaves PARP.
+  bind_C3A_PARPU_to_C3APARPU: C3(bf,state~A) + PARP(bf,state~U) <-> \
+    C3(bf!1,state~A).PARP(bf!1,state~U) bind_C3A_PARPU_to_C3APARPU_kf, bind_C3A_PARPU_to_C3APARPU_kr
+  catalyze_C3APARPU_to_C3A_PARPC: C3(bf!1,state~A).PARP(bf!1,state~U) -> C3(bf,state~A) + \
+    PARP(bf,state~C) catalyze_C3APARPU_to_C3A_PARPC_kc
+
+  # Feedback: caspase-3 activates caspase-6, which activates caspase-8.
+  bind_C3A_C6pro_to_C3AC6pro: C3(bf,state~A) + C6(bf,state~pro) <-> \
+    C3(bf!1,state~A).C6(bf!1,state~pro) bind_C3A_C6pro_to_C3AC6pro_kf, bind_C3A_C6pro_to_C3AC6pro_kr
+  catalyze_C3AC6pro_to_C3A_C6A: C3(bf!1,state~A).C6(bf!1,state~pro) -> C3(bf,state~A) + \
+    C6(bf,state~A) catalyze_C3AC6pro_to_C3A_C6A_kc
+  bind_C6A_C8pro_to_C6AC8pro: C6(bf,state~A) + C8(bf,state~pro) <-> \
+    C6(bf!1,state~A).C8(bf!1,state~pro) bind_C6A_C8pro_to_C6AC8pro_kf, bind_C6A_C8pro_to_C6AC8pro_kr
+  catalyze_C6AC8pro_to_C6A_C8A: C6(bf!1,state~A).C8(bf!1,state~pro) -> C6(bf,state~A) + \
+    C8(bf,state~A) catalyze_C6AC8pro_to_C6A_C8A_kc
+
+  # tBid, Bax and Bcl-xL move between cytosol and mitochondrial membrane.
+  equilibrate_BidT_to_BidM: Bid(bf,state~T) <-> Bid(bf,state~M) equilibrate_BidT_to_BidM_kf, \
+    equilibrate_BidT_to_BidM_kr
+  equilibrate_BaxC_to_BaxM: Bax(bf,s1,s2,state~C) <-> Bax(bf,s1,s2,state~M) \
+    equilibrate_BaxC_to_BaxM_kf, equilibrate_BaxC_to_BaxM_kr
+  equilibrate_BclxLC_to_BclxLM: BclxL(bf,state~C) <-> BclxL(bf,state~M) \
+    equilibrate_BclxLC_to_BclxLM_kf, equilibrate_BclxLC_to_BclxLM_kr
+
+  # tBid activates Bax and Bak.
+  bind_BidM_BaxM_to_BidMBaxM: Bid(bf,state~M) + Bax(bf,state~M) <-> \
+    Bid(bf!1,state~M).Bax(bf!1,state~M) bind_BidM_BaxM_to_BidMBaxM_kf, bind_BidM_BaxM_to_BidMBaxM_kr
+  catalyze_BidMBaxM_to_BidM_BaxA: Bid(bf!1,state~M).Bax(bf!1,state~M) -> Bid(bf,state~M) + \
+    Bax(bf,state~A) catalyze_BidMBaxM_to_BidM_BaxA_kc
+  bind_BidM_BakM_to_BidMBakM: Bid(bf,state~M) + Bak(bf,state~M) <-> \
+    Bid(bf!1,state~M).Bak(bf!1,state~M) bind_BidM_BakM_to_BidMBakM_kf, bind_BidM_BakM_to_BidMBakM_kr
+  catalyze_BidMBakM_to_BidM_BakA: Bid(bf!1,state~M).Bak(bf!1,state~M) -> Bid(bf,state~M) + \
+    Bak(bf,state~A) catalyze_BidMBakM_to_BidM_BakA_kc
+
+  # Active, monomeric Bax and Bak activate their own kind.
+  bind_BaxA_BaxM_to_BaxABaxM: Bax(bf,s1,s2,state~A) + Bax(bf,state~M) <-> \
+    Bax(bf!1,s1,s2,state~A).Bax(bf!1,state~M) bind_BaxA_BaxM_to_BaxABaxM_kf, \
+    bind_BaxA_BaxM_to_BaxABaxM_kr
+  catalyze_BaxABaxM_to_BaxA_BaxA: Bax(bf!1,s1,s2,state~A).Bax(bf!1,state~M) -> \
+    Bax(bf,s1,s2,state~A) + Bax(bf,state~A) catalyze_BaxABaxM_to_BaxA_BaxA_kc
+  bind_BakA_BakM_to_BakABakM: Bak(bf,s1,s2,state~A) + Bak(bf,state~M) <-> \
+    Bak(bf!1,s1,s2,state~A).Bak(bf!1,state~M) bind_BakA_BakM_to_BakABakM_kf, \
+    bind_BakA_BakM_to_BakABakM_kr
+  catalyze_BakABakM_to_BakA_BakA: Bak(bf!1,s1,s2,state~A).Bak(bf!1,state~M) -> \
+    Bak(bf,s1,s2,state~A) + Bak(bf,state~A) catalyze_BakABakM_to_BakA_BakA_kc
+
+  # Anti-apoptotic proteins bind tBid.
+  bind_BidM_Bcl2: Bid(bf,state~M) + Bcl2(bf) <-> Bid(bf!1,state~M).Bcl2(bf!1) bind_BidM_Bcl2_kf, \
+    bind_BidM_Bcl2_kr
+  bind_BidM_BclxLM: Bid(bf,state~M) + BclxL(bf,state~M) <-> Bid(bf!1,state~M).BclxL(bf!1,state~M) \
+    bind_BidM_BclxLM_kf, bind_BidM_BclxLM_kr
+  bind_BidM_Mcl1M: Bid(bf,state~M) + Mcl1(bf,state~M) <-> Bid(bf!1,state~M).Mcl1(bf!1,state~M) \
+    bind_BidM_Mcl1M_kf, bind_BidM_Mcl1M_kr
+
+  # Anti-apoptotic proteins bind active, monomeric Bax and Bak.
+  bind_BaxA_Bcl2: Bax(bf,s1,s2,state~A) + Bcl2(bf) <-> Bax(bf!1,s1,s2,state~A).Bcl2(bf!1) \
+    bind_BaxA_Bcl2_kf, bind_BaxA_Bcl2_kr
+  bind_BaxA_BclxLM: Bax(bf,s1,s2,state~A) + BclxL(bf,state~M) <-> \
+    Bax(bf!1,s1,s2,state~A).BclxL(bf!1,state~M) bind_BaxA_BclxLM_kf, bind_BaxA_BclxLM_kr
+  bind_BakA_BclxLM: Bak(bf,s1,s2,state~A) + BclxL(bf,state~M) <-> \
+    Bak(bf!1,s1,s2,state~A).BclxL(bf!1,state~M) bind_BakA_BclxLM_kf, bind_BakA_BclxLM_kr
+  bind_BakA_Mcl1: Bak(bf,s1,s2,state~A) + Mcl1(bf) <-> Bak(bf!1,s1,s2,state~A).Mcl1(bf!1) \
+    bind_BakA_Mcl1_kf, bind_BakA_Mcl1_kr
+
+  # Anti-apoptotic proteins bind the sensitizers Bad and Noxa. These rules never fire: no
+  # rule moves Bad or Noxa to the membrane.
+  bind_BadM_Bcl2: Bad(bf,state~M) + Bcl2(bf) <-> Bad(bf!1,state~M).Bcl2(bf!1) bind_BadM_Bcl2_kf, \
+    bind_BadM_Bcl2_kr
+  bind_BadM_BclxLM: Bad(bf,state~M) + BclxL(bf,state~M) <-> Bad(bf!1,state~M).BclxL(bf!1,state~M) \
+    bind_BadM_BclxLM_kf, bind_BadM_BclxLM_kr
+  bind_NoxaM_Mcl1M: Noxa(bf,state~M) + Mcl1(bf,state~M) <-> Noxa(bf!1,state~M).Mcl1(bf!1,state~M) \
+    bind_NoxaM_Mcl1M_kf, bind_NoxaM_Mcl1M_kr
+
+  # Bax and Bak pores grow one subunit at a time: open dimer, closed ring of three, closed
+  # ring of four. In the last step the ring is written first because NFsim 2.0.3 and
+  # earlier lose a bond when the molecule that gives it up is not the first reactant.
+  assemble_pore_sequential_Bax_2: Bax(bf,s1,s2,state~A) + Bax(bf,s1,s2,state~A) <-> \
+    Bax(bf,s1,s2!1,state~A).Bax(bf,s1!1,s2,state~A) assemble_pore_sequential_Bax_2_kf, \
+    assemble_pore_sequential_Bax_2_kr
+  assemble_pore_sequential_Bax_3: Bax(bf,s1,s2,state~A) + \
+    Bax(bf,s1,s2!1,state~A).Bax(bf,s1!1,s2,state~A) <-> \
+    {MatchOnce}Bax(bf,s1!3,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A) \
+    assemble_pore_sequential_Bax_3_kf, assemble_pore_sequential_Bax_3_kr
+  assemble_pore_sequential_Bax_4: \
+    {MatchOnce}Bax(bf,s1!3,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A) + \
+    Bax(bf,s1,s2,state~A) <-> \
+    {MatchOnce}Bax(bf,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A) \
+    assemble_pore_sequential_Bax_4_kf, assemble_pore_sequential_Bax_4_kr
+  assemble_pore_sequential_Bak_2: Bak(bf,s1,s2,state~A) + Bak(bf,s1,s2,state~A) <-> \
+    Bak(bf,s1,s2!1,state~A).Bak(bf,s1!1,s2,state~A) assemble_pore_sequential_Bak_2_kf, \
+    assemble_pore_sequential_Bak_2_kr
+  assemble_pore_sequential_Bak_3: Bak(bf,s1,s2,state~A) + \
+    Bak(bf,s1,s2!1,state~A).Bak(bf,s1!1,s2,state~A) <-> \
+    {MatchOnce}Bak(bf,s1!3,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A) \
+    assemble_pore_sequential_Bak_3_kf, assemble_pore_sequential_Bak_3_kr
+  assemble_pore_sequential_Bak_4: \
+    {MatchOnce}Bak(bf,s1!3,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A) + \
+    Bak(bf,s1,s2,state~A) <-> \
+    {MatchOnce}Bak(bf,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A) \
+    assemble_pore_sequential_Bak_4_kf, assemble_pore_sequential_Bak_4_kr
+
+  # A four-subunit pore binds and releases one cytochrome c or Smac at a time.
+  pore_transport_complex_BaxA_4_CytoCM: \
+    {MatchOnce}Bax(bf,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A) \
+    + CytoC(bf,state~M) <-> \
+    {MatchOnce}Bax(bf!5,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A).CytoC(bf!5,state~M) \
+    pore_transport_complex_BaxA_4_CytoCM_kf, pore_transport_complex_BaxA_4_CytoCM_kr
+  pore_transport_dissociate_BaxA_4_CytoCC: \
+    {MatchOnce}Bax(bf!5,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A).CytoC(bf!5,state~M) \
+    -> \
+    {MatchOnce}Bax(bf,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A) \
+    + CytoC(bf,state~C) pore_transport_dissociate_BaxA_4_CytoCC_kc
+  pore_transport_complex_BaxA_4_SmacM: \
+    {MatchOnce}Bax(bf,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A) \
+    + Smac(bf,state~M) <-> \
+    {MatchOnce}Bax(bf!5,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A).Smac(bf!5,state~M) \
+    pore_transport_complex_BaxA_4_SmacM_kf, pore_transport_complex_BaxA_4_SmacM_kr
+  pore_transport_dissociate_BaxA_4_SmacC: \
+    {MatchOnce}Bax(bf!5,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A).Smac(bf!5,state~M) \
+    -> \
+    {MatchOnce}Bax(bf,s1!4,s2!1,state~A).Bax(bf,s1!1,s2!2,state~A).Bax(bf,s1!2,s2!3,state~A).Bax(bf,s1!3,s2!4,state~A) \
+    + Smac(bf,state~C) pore_transport_dissociate_BaxA_4_SmacC_kc
+  pore_transport_complex_BakA_4_CytoCM: \
+    {MatchOnce}Bak(bf,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A) \
+    + CytoC(bf,state~M) <-> \
+    {MatchOnce}Bak(bf!5,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A).CytoC(bf!5,state~M) \
+    pore_transport_complex_BakA_4_CytoCM_kf, pore_transport_complex_BakA_4_CytoCM_kr
+  pore_transport_dissociate_BakA_4_CytoCC: \
+    {MatchOnce}Bak(bf!5,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A).CytoC(bf!5,state~M) \
+    -> \
+    {MatchOnce}Bak(bf,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A) \
+    + CytoC(bf,state~C) pore_transport_dissociate_BakA_4_CytoCC_kc
+  pore_transport_complex_BakA_4_SmacM: \
+    {MatchOnce}Bak(bf,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A) \
+    + Smac(bf,state~M) <-> \
+    {MatchOnce}Bak(bf!5,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A).Smac(bf!5,state~M) \
+    pore_transport_complex_BakA_4_SmacM_kf, pore_transport_complex_BakA_4_SmacM_kr
+  pore_transport_dissociate_BakA_4_SmacC: \
+    {MatchOnce}Bak(bf!5,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A).Smac(bf!5,state~M) \
+    -> \
+    {MatchOnce}Bak(bf,s1!4,s2!1,state~A).Bak(bf,s1!1,s2!2,state~A).Bak(bf,s1!2,s2!3,state~A).Bak(bf,s1!3,s2!4,state~A) \
+    + Smac(bf,state~C) pore_transport_dissociate_BakA_4_SmacC_kc
+end reaction rules
+
+end model
+
+begin actions
+
+  generate_network({overwrite=>1})  # 74 species, 100 reactions
+  saveConcentrations()
+
+  # Response to one dose of TRAIL
+
+  #@protocol: |
+  #  TRAIL is added at t = 0 and not washed out. The run ends at 20160 s (5.6 h),
+  #  the end of the reporter data that the authors fitted.
+  #  Expected: MOMP midpoint, the mean of the times at which aSmac reaches 10%
+  #  and 90% of its maximum, at 9364 s, and a switching time between them of 181
+  #  s. The measured values reported by Lopez et al. (2013) are 9810 +/- 2690 s
+  #  and 180 +/- 60 s.
+
+  resetConcentrations()
+  simulate({method=>"ode",suffix=>"ode",t_start=>0,t_end=>20160,n_steps=>1120,\
+    atol=>1e-6,rtol=>1e-9,print_functions=>1})
+
+  # One stochastic cell: partial scaling, exact SSA, then network-free
+
+#  resetConcentrations()
+#  simulate({method=>"psa",poplevel=>100,suffix=>"psa",t_start=>0,t_end=>20160,n_steps=>1120,\
+#    seed=>2013,print_functions=>1})
+
+#  resetConcentrations()
+#  simulate({method=>"ssa",suffix=>"ssa",t_start=>0,t_end=>20160,n_steps=>1120,seed=>2013,\
+#    print_functions=>1})
+
+#  resetConcentrations()
+#  simulate({method=>"nf",suffix=>"nfr",t_start=>0,t_end=>20160,n_steps=>1120,seed=>2013,\
+#    gml=>5000000,print_functions=>1})
+
+end actions

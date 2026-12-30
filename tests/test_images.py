@@ -301,6 +301,53 @@ def test_each_lesson_is_a_notebook_with_its_model_and_no_outputs():
         assert all(not c.get("outputs") for c in nb["cells"] if c["cell_type"] == "code"), n.name
 
 
+MODELS = ROOT / "images" / "examples" / "models"
+
+
+def test_the_curated_models_are_the_ones_the_catalog_lists_with_their_source():
+    """Every .bngl file is in models.json with its paper and its path in BNGL-Models,
+    and the reference values are numbers no relative check divides by zero on."""
+    catalog = json.loads((MODELS / "models.json").read_text(encoding="utf-8"))
+    assert sorted(m["file"] for m in catalog) == sorted(p.name for p in MODELS.glob("*.bngl"))
+    assert len(catalog) == 12
+    for m in catalog:
+        assert m["title"] and m["shows"] and m["reference"], m["file"]
+        assert m["upstream"].startswith("models/") and m["upstream"].endswith("/" + m["file"]), m["file"]
+        text = (MODELS / m["file"]).read_text(encoding="utf-8")
+        assert f"#@title: {m['title']}" in text and "#@reference:" in text, m["file"]  # the file, as upstream wrote it
+        actions = re.sub(r"#.*", "", text)  # comments may speak of it
+        assert "simulate_nf" not in actions and '"nf"' not in actions, m["file"]  # nothing network-free
+        for value in m.get("check", {}).get("values", {}).values():
+            assert isinstance(value, float) and value != 0, m["file"]
+    assert sum("check" in m for m in catalog) == 10
+
+
+def test_the_curated_models_carry_their_license_and_credit():
+    """CC BY 4.0 asks for credit, a link to the license, and a note of changes."""
+    notice = (MODELS / "LICENSE").read_text(encoding="utf-8")
+    assert "https://github.com/wshlavacek/BNGL-Models" in notice and "Bill Hlavacek" in notice
+    assert "https://creativecommons.org/licenses/by/4.0/" in notice and "Changes: none" in notice
+    assert re.search(r"Commit:\s+[0-9a-f]{40}\b", notice)
+    readme = (MODELS / "README.md").read_text(encoding="utf-8")
+    assert "CC BY 4.0" in readme and "https://github.com/wshlavacek/BNGL-Models" in readme
+    for p in MODELS.glob("*.bngl"):
+        assert f"]({p.name})" in readme, p.name
+
+
+def test_the_models_notebook_names_files_that_are_there_and_has_no_outputs():
+    nb = json.loads((MODELS / "models.ipynb").read_text(encoding="utf-8"))
+    code = "".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+    named = re.findall(r'run_bngl\("([^"{]+)"', code) + [n + ".bngl" for n in re.findall(r'show\("([^"]+)"\)', code)]
+    assert len(named) >= 6
+    for model in named:
+        assert (MODELS / model).is_file(), model  # relative: works in /examples and Binder's copy
+    assert all(not c.get("outputs") for c in nb["cells"] if c["cell_type"] == "code")
+    first = "".join(nb["cells"][0]["source"])
+    assert "Run All Cells" in first and "CC BY 4.0" in first and "BNGL-Models" in first
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "binder?urlpath=lab/tree/examples/models/models.ipynb" in readme
+
+
 def test_the_run_images_run_as_an_ordinary_user():
     assert "useradd --uid 1000 --no-create-home --home-dir /home/bngsim" in RUN_IMAGE
     bngsim_stage, jupyter_stage = RUN_IMAGE.split("FROM bngsim AS jupyter")
